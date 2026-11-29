@@ -73,14 +73,15 @@ const GUESSES: [RegExp, string[]][] = [
     ["quad", "glute", "knee"],
   ],
   [/calf|heel raise/, ["calf", "ankle_foot"]],
+  // Before chest, so "chest-supported row" is a row.
+  [
+    /row|pull.?up|chin.?up|pulldown|lat |lats|pull.?over/,
+    ["upper_back", "arms"],
+  ],
   [/bench|chest|push.?up|dip|fly|pec/, ["chest", "shoulder", "arms"]],
   [
     /overhead|shoulder press|military|lateral raise|front raise|delt|face pull|shrug/,
     ["shoulder", "upper_back"],
-  ],
-  [
-    /row|pull.?up|chin.?up|pulldown|lat |lats|pull.?over/,
-    ["upper_back", "arms"],
   ],
   [/back extension|superman/, ["lower_back", "glute"]],
   [/curl|tricep|skull|extension|pushdown|bicep/, ["arms", "elbow"]],

@@ -27,6 +27,7 @@ export default function AddPlanExercise({
   above,
   initial,
   suggestions,
+  nameHint,
   onAdd,
   onCancel,
 }: {
@@ -40,6 +41,8 @@ export default function AddPlanExercise({
   initial?: PlannedExercise;
   // Exercise names, most recent first.
   suggestions: string[];
+  // Shown under the name, like a warning about the muscles it trains.
+  nameHint?: (name: string) => React.ReactNode;
   onAdd: (exercise: PlannedExercise) => Promise<boolean>;
   onCancel: () => void;
 }) {
@@ -117,6 +120,7 @@ export default function AddPlanExercise({
         onChange={setName}
         suggestions={suggestions}
       />
+      {nameHint?.(name.trim())}
       <div className="flex items-center gap-2">
         <label className={unitFieldClass} {...dragSets.bind}>
           <input
