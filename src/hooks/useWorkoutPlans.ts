@@ -137,13 +137,12 @@ export default function useWorkoutPlans(userId?: string) {
     [],
   );
 
-  // Saves a plan day's exercises in the plan itself, so every later workout
-  // of that day has them.
-  const saveSession = useCallback(
+  // Saves plan days' exercises (by day index) in the plan itself, so every
+  // later workout of those days has them.
+  const saveSessions = useCallback(
     async (
       plan: WorkoutPlan,
-      session: number,
-      exercises: PlannedExercise[],
+      days: Record<number, PlannedExercise[]>,
       failure: string,
     ) => {
       const updated: WorkoutPlan = {
@@ -151,7 +150,7 @@ export default function useWorkoutPlans(userId?: string) {
         plan: {
           ...plan.plan,
           sessions: plan.plan.sessions.map((s, i) =>
-            i === session ? { ...s, exercises } : s,
+            days[i] ? { ...s, exercises: days[i] } : s,
           ),
         },
       };
@@ -174,6 +173,16 @@ export default function useWorkoutPlans(userId?: string) {
       return true;
     },
     [],
+  );
+
+  const saveSession = useCallback(
+    (
+      plan: WorkoutPlan,
+      session: number,
+      exercises: PlannedExercise[],
+      failure: string,
+    ) => saveSessions(plan, { [session]: exercises }, failure),
+    [saveSessions],
   );
 
   // Added at the end so the exercises already there keep their places,
@@ -220,6 +229,7 @@ export default function useWorkoutPlans(userId?: string) {
     importPlan,
     addExercise,
     saveSession,
+    saveSessions,
     removePlan,
   };
 }

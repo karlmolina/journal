@@ -86,6 +86,7 @@ export default function PlanView({
   onAddExercise,
   onMove,
   onSetRounds,
+  onEdit,
 }: {
   plan: WorkoutPlan;
   // Newest first, for progress toward each exercise's goal.
@@ -104,6 +105,8 @@ export default function PlanView({
   onMove: (session: number, index: number, direction: -1 | 1) => void;
   // Gives a superset's exercises this many sets each, in the plan.
   onSetRounds: (session: number, indexes: number[], rounds: number) => void;
+  // Opens the plan editor.
+  onEdit: () => void;
 }) {
   const { title, summary, sessions, safety_notes } = plan.plan;
   // The day whose add-exercise form is open.
@@ -117,14 +120,26 @@ export default function PlanView({
   return (
     <div className="flex flex-col gap-3">
       <section className={cardClass}>
-        <p className="text-xs font-semibold tracking-wide text-base-content/55 dark:text-base-content/75">
-          {plan.days_per_week} days a week · {plan.minutes_per_session} min ·{" "}
-          {new Date(plan.created_at).toLocaleDateString("en-US", {
-            month: "short",
-            day: "numeric",
-          })}
-        </p>
-        <h2 className="text-xl font-extrabold tracking-tight">{title}</h2>
+        <div className="flex items-start gap-2">
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-semibold tracking-wide text-base-content/55 dark:text-base-content/75">
+              {plan.days_per_week} days a week · {plan.minutes_per_session} min
+              ·{" "}
+              {new Date(plan.created_at).toLocaleDateString("en-US", {
+                month: "short",
+                day: "numeric",
+              })}
+            </p>
+            <h2 className="text-xl font-extrabold tracking-tight">{title}</h2>
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm rounded-full font-bold bg-base-content/8 border-0 shadow-none"
+            onClick={onEdit}
+          >
+            Edit plan
+          </button>
+        </div>
         {plan.instruction && (
           <p className="mt-1 text-sm font-semibold text-base-content/60 dark:text-base-content/80">
             Updated: “{plan.instruction}”

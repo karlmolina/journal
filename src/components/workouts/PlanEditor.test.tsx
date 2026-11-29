@@ -1,0 +1,129 @@
+import { describe, expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import PlanEditor from "./PlanEditor";
+import type { Exercise } from "../../hooks/useExercises";
+import type { Injury } from "../../hooks/useInjuries";
+import type { PlannedExercise, WorkoutPlan } from "../../hooks/useWorkoutPlans";
+
+vi.mock("../../context/AuthContext", () => ({
+  useAuth: () => ({ user: { id: "u1" } }),
+}));
+
+const ex = (name: string): PlannedExercise => ({
+  name,
+  sets: 3,
+  reps: "10",
+  rest_seconds: 60,
+  notes: "",
+});
+const plan: WorkoutPlan = {
+  id: "p1",
+  goals: "",
+  days_per_week: 3,
+  minutes_per_session: 30,
+  equipment: null,
+  revised_from: null,
+  instruction: null,
+  created_at: "2026-11-01T00:00:00Z",
+  plan: {
+    title: "Strength",
+    summary: "",
+    safety_notes: [],
+    sessions: [
+      { day: "", focus: "Legs", duration_minutes: 30, exercises: [ex("Back squat")] },
+      { day: "", focus: "More legs", duration_minutes: 30, exercises: [ex("Leg press")] },
+      { day: "", focus: "Pull", duration_minutes: 30, exercises: [ex("Pull-up")] },
+    ],
+  },
+};
+const library: Exercise[] = [
+  {
+    id: "e1",
+    user_id: null,
+    name: "Spanish squat",
+    category: "strength",
+    purposes: ["healing"],
+    body_regions: ["knee", "quad"],
+    dosage: "5 × 45 sec hold",
+    equipment: null,
+    description: null,
+    steps: [],
+    unilateral: false,
+  },
+];
+const knee: Injury = {
+  id: "i1",
+  region: "knee",
+  side: "left",
+  name: "Patellar tendon",
+  notes: null,
+  started_on: "2026-11-01",
+  healed_on: null,
+  injury_checkins: [
+    { id: "c1", injury_id: "i1", checked_on: "2026-11-20", pain: 3, notes: null },
+  ],
+};
+
+const setup = (more: Partial<Parameters<typeof PlanEditor>[0]> = {}) => {
+  const props = {
+    plan,
+    library,
+    injuries: [knee],
+    lookup: (n: string) => library.find((e) => e.name === n),
+    suggestions: [],
+    onAdd: vi.fn(async () => true),
+    onReplace: vi.fn(async () => true),
+    onRemove: vi.fn(),
+    onMove: vi.fn(),
+    onMoveToDay: vi.fn(),
+    onDone: vi.fn(),
+    ...more,
+  };
+  render(<PlanEditor {...props} />);
+  return props;
+};
+
+describe("Editing a plan by hand", () => {
+  it("flags a muscle trained two days in a row", () => {
+    setup();
+    expect(screen.getByText(/Legs on Day 1 and Day 2, back to back/)).toBeTruthy();
+    const day1 = screen.getByRole("region", { name: "Day 1" });
+    expect(
+      within(day1).getByText(/Legs is trained on Day 2 too, with no day off/),
+    ).toBeTruthy();
+  });
+
+  it("removes and moves exercises", async () => {
+    const props = setup();
+    const day2 = screen.getByRole("region", { name: "Day 2" });
+    await userEvent.click(within(day2).getByRole("button", { name: /Leg press/ }));
+    await userEvent.selectOptions(
+      within(day2).getByLabelText("Move Leg press to another day"),
+      "2",
+    );
+    expect(props.onMoveToDay).toHaveBeenCalledWith(1, 0, 2);
+    await userEvent.click(within(day2).getByRole("button", { name: /Leg press/ }));
+    await userEvent.click(within(day2).getByRole("button", { name: "Remove" }));
+    expect(props.onRemove).toHaveBeenCalledWith(1, 0);
+  });
+
+  it("suggests rehab for an injury on a day that rests the muscle", async () => {
+    const props = setup();
+    const injuries = screen.getByRole("region", { name: "For your injuries" });
+    expect(within(injuries).getByText(/Left knee/)).toBeTruthy();
+    // Day 3 is next to Day 1 (legs), so every day is next to legs; it picks
+    // the one with the fewest clashes.
+    await userEvent.click(
+      within(injuries).getByRole("button", { name: /Add Spanish squat to/ }),
+    );
+    expect(
+      (screen.getByLabelText("Sets") as HTMLInputElement).value,
+    ).toBe("5");
+    await userEvent.click(screen.getByRole("button", { name: /^Add to Day/ }));
+    expect(props.onAdd).toHaveBeenCalledWith(
+      expect.any(Number),
+      expect.objectContaining({ name: "Spanish squat", sets: 5, reps: "45 sec hold" }),
+    );
+  });
+});

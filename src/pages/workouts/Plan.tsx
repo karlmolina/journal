@@ -1,8 +1,18 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import ErrorBanner from "../../components/ErrorBanner";
 import { PlanForm, ReviseForm } from "../../components/workouts/PlanForms";
 import PlanView from "../../components/workouts/PlanView";
+import PlanEditor from "../../components/workouts/PlanEditor";
+import useDraft from "../../hooks/useDraft";
+import { queueDelete } from "../../functions/undoDelete";
+import { nameKey } from "../../functions/exerciseName";
+import {
+  insertedAt,
+  remapWithout,
+  removedAt,
+  withoutExercise,
+} from "../../functions/planEditor";
 import { useAuth } from "../../context/AuthContext";
 import useWorkoutPlans, {
   type PlannedExercise,
@@ -37,6 +47,7 @@ export default function Plan() {
     importPlan,
     addExercise,
     saveSession,
+    saveSessions,
     removePlan,
   } = useWorkoutPlans(user?.id);
   const { active, history, start, setPlanChanges } = useWorkouts(user?.id);
@@ -46,6 +57,26 @@ export default function Plan() {
   const navigate = useNavigate();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [planning, setPlanning] = useState(false);
+  // The plan open in the editor.
+  const [editingId, setEditingId] = useDraft<string | null>(
+    "plan-editor",
+    "plan",
+    null,
+  );
+  // Undo puts a removed exercise back into the plan as it is by then.
+  const latestPlans = useRef(plans);
+  useEffect(() => {
+    latestPlans.current = plans;
+  }, [plans]);
+  const latestActive = useRef(active);
+  useEffect(() => {
+    latestActive.current = active;
+  }, [active]);
+
+  const lookup = useCallback(
+    (name: string) => byLowerName.get(nameKey(name)),
+    [byLowerName],
+  );
 
   const suggestions = useMemo(
     () =>
@@ -95,9 +126,111 @@ export default function Plan() {
     saveSession(plan, session, moved.exercises, "Couldn't reorder the plan.");
   };
 
+  // A running workout of that day keeps pointing at the same exercises.
+  const follow = (
+    plan: WorkoutPlan,
+    session: number,
+    to: (i: number) => number,
+  ) => {
+    const w = latestActive.current;
+    if (
+      w?.plan_id === plan.id &&
+      w.plan_session === session &&
+      w.plan_changes
+    )
+      setPlanChanges(remapWithout(w.plan_changes, to));
+  };
+
+  // An exercise changed in place, in the plan, so every later workout has it.
+  const handleReplace = (
+    plan: WorkoutPlan,
+    session: number,
+    index: number,
+    exercise: PlannedExercise,
+  ) => {
+    const found = byLowerName.get(nameKey(exercise.name));
+    if (!found) ensureExercise(exercise.name, false);
+    const old = plan.plan.sessions[session].exercises;
+    const before = old[index];
+    const renamed = nameKey(before.name) !== nameKey(exercise.name);
+    return saveSession(
+      plan,
+      session,
+      old.map((e, j) =>
+        j === index
+          ? {
+              ...before,
+              ...exercise,
+              name: found?.name ?? exercise.name,
+              // A different exercise doesn't carry the old one's goal.
+              ...(renamed && {
+                goal: undefined,
+                goal_weight: undefined,
+                progression: undefined,
+                unilateral: found?.unilateral,
+              }),
+            }
+          : e,
+      ),
+      `Couldn't change ${before.name}.`,
+    );
+  };
+
+  const handleRemove = (plan: WorkoutPlan, session: number, index: number) => {
+    const before = plan.plan.sessions[session].exercises;
+    const removed = before[index];
+    const after = withoutExercise(before, index);
+    follow(plan, session, removedAt(index));
+    saveSession(plan, session, after, `Couldn't remove ${removed.name}.`);
+    queueDelete({
+      message: `${removed.name} removed`,
+      rows: [],
+      // Already saved; undo puts it back.
+      commit: () => Promise.resolve({ error: null }),
+      undo: () => {
+        const now = latestPlans.current.find((p) => p.id === plan.id);
+        const current = now?.plan.sessions[session]?.exercises;
+        if (!now || !current) return;
+        // Unchanged since: the day as it was, superset and all.
+        const unchanged = JSON.stringify(current) === JSON.stringify(after);
+        const at = Math.min(index, current.length);
+        follow(now, session, insertedAt(at));
+        saveSession(
+          now,
+          session,
+          unchanged
+            ? before
+            : [...current.slice(0, at), removed, ...current.slice(at)],
+          `Couldn't put ${removed.name} back.`,
+        );
+      },
+      onError: () => {},
+    });
+  };
+
+  // Taken out of one day and added to the end of another, on its own.
+  const handleMoveToDay = (
+    plan: WorkoutPlan,
+    session: number,
+    index: number,
+    to: number,
+  ) => {
+    const from = plan.plan.sessions[session].exercises;
+    const exercise = { ...from[index], superset: "" };
+    const target = plan.plan.sessions[to].exercises;
+    follow(plan, session, removedAt(index));
+    follow(plan, to, (i) => (i >= target.length ? i + 1 : i));
+    saveSessions(
+      plan,
+      { [session]: withoutExercise(from, index), [to]: [...target, exercise] },
+      `Couldn't move ${exercise.name}.`,
+    );
+  };
+
   const selected = plans.find((p) => p.id === selectedId) ?? plans[0];
   const older = plans.filter((p) => p !== selected);
   const showForm = planning || (!loading && plans.length === 0);
+  const editing = !showForm && selected && editingId === selected.id;
 
   const prompt = (
     request: PlanRequest,
@@ -177,9 +310,34 @@ export default function Plan() {
         </button>
       )}
 
-      {selected && !showForm && (
+      {editing && (
+        <PlanEditor
+          plan={selected}
+          library={exercises}
+          injuries={injuries}
+          lookup={lookup}
+          suggestions={suggestions}
+          onAdd={(session, exercise) =>
+            handleAddExercise(selected, session, exercise)
+          }
+          onReplace={(session, index, exercise) =>
+            handleReplace(selected, session, index, exercise)
+          }
+          onRemove={(session, index) => handleRemove(selected, session, index)}
+          onMove={(session, index, direction) =>
+            handleMove(selected, session, index, direction)
+          }
+          onMoveToDay={(session, index, to) =>
+            handleMoveToDay(selected, session, index, to)
+          }
+          onDone={() => setEditingId(null)}
+        />
+      )}
+
+      {selected && !showForm && !editing && (
         <>
           <PlanView
+            onEdit={() => setEditingId(selected.id)}
             plan={selected}
             next={nextSessionIndex(selected, plans, history)}
             inProgress={active !== null}
@@ -227,7 +385,7 @@ export default function Plan() {
         </>
       )}
 
-      {older.length > 0 && !showForm && (
+      {older.length > 0 && !showForm && !editing && (
         <>
           <h2 className="mt-3 ml-1 text-sm font-bold tracking-wide text-base-content/60 dark:text-base-content/80">
             Earlier plans

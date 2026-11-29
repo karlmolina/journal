@@ -1,0 +1,204 @@
+import { describe, expect, it } from "vitest";
+import type { Exercise } from "../hooks/useExercises";
+import type { Injury } from "../hooks/useInjuries";
+import type { PlannedExercise, PlannedSession } from "../hooks/useWorkoutPlans";
+import {
+  bestDay,
+  dayLoad,
+  estimateMinutes,
+  fromDosage,
+  neighborDays,
+  recoveryConflicts,
+  remapWithout,
+  removedAt,
+  suggestionsFor,
+  trainedGroups,
+  withoutExercise,
+} from "./planEditor";
+
+const lib = (
+  name: string,
+  body_regions: string[],
+  more: Partial<Exercise> = {},
+): Exercise => ({
+  id: name,
+  user_id: null,
+  name,
+  category: "strength",
+  purposes: [],
+  body_regions,
+  dosage: "3 × 10",
+  equipment: null,
+  description: null,
+  steps: [],
+  unilateral: false,
+  ...more,
+});
+const library = [
+  lib("Spanish squat", ["knee", "quad"], {
+    purposes: ["healing"],
+    dosage: "5 × 45 sec hold",
+  }),
+  lib("Band terminal knee extension", ["knee"], {
+    purposes: ["healing"],
+    equipment: "Resistance band",
+  }),
+  lib("Side plank", ["core"], { category: "stability", dosage: "3 × 30 sec" }),
+  lib("Couch stretch", ["hip", "quad"], { category: "stretch" }),
+  lib("Chest-supported row", ["upper_back", "arms"]),
+];
+const byName = new Map(library.map((e) => [e.name.toLowerCase(), e]));
+const lookup = (name: string) => byName.get(name.toLowerCase());
+
+const ex = (name: string, more: Partial<PlannedExercise> = {}) => ({
+  name,
+  sets: 3,
+  reps: "10",
+  rest_seconds: 60,
+  notes: "",
+  ...more,
+});
+const day = (...names: string[]): PlannedSession => ({
+  day: "",
+  focus: "",
+  duration_minutes: 30,
+  exercises: names.map((n) => ex(n)),
+});
+
+describe("trainedGroups", () => {
+  it("uses the library, then guesses from the name", () => {
+    expect(trainedGroups("Spanish squat", lookup)).toEqual(["legs"]);
+    expect(trainedGroups("Back squat", lookup)).toEqual(["legs", "glutes_hips"]);
+    expect(trainedGroups("Chest supported cable row", lookup)[0]).toBe("back");
+  });
+  it("leaves out stretches and cardio", () => {
+    expect(trainedGroups("Couch stretch", lookup)).toEqual([]);
+    expect(trainedGroups("Treadmill run", lookup)).toEqual([]);
+  });
+});
+
+describe("recovery between days", () => {
+  it("counts the last day as next to Day 1", () => {
+    expect(neighborDays(0, 4)).toEqual([3, 1]);
+    expect(neighborDays(0, 2)).toEqual([1]);
+    expect(neighborDays(0, 1)).toEqual([]);
+  });
+  it("flags a muscle trained as the main one two days in a row", () => {
+    const loads = [
+      day("Back squat", "Bench press"),
+      day("Leg press"),
+      day("Chest-supported row"),
+    ].map((s) => dayLoad(s, lookup));
+    expect(recoveryConflicts(loads)).toEqual([{ group: "legs", days: [0, 1] }]);
+  });
+  it("doesn't flag a muscle only worked along the way", () => {
+    // Bench works arms; the row's main group is back.
+    const loads = [day("Bench press"), day("Bicep curl")].map((s) =>
+      dayLoad(s, lookup),
+    );
+    expect(loads[0].get("arms")).toBe("some");
+    expect(recoveryConflicts(loads)).toEqual([]);
+  });
+  it("wraps the last day around to Day 1", () => {
+    const loads = [day("Plank"), day("Bench press"), day("Side plank")].map(
+      (s) => dayLoad(s, lookup),
+    );
+    expect(recoveryConflicts(loads)).toEqual([{ group: "core", days: [2, 0] }]);
+  });
+});
+
+describe("suggestions", () => {
+  const knee: Injury = {
+    id: "i1",
+    region: "knee",
+    side: "left",
+    name: null,
+    notes: null,
+    started_on: "2026-11-01",
+    healed_on: null,
+    injury_checkins: [],
+  };
+  it("puts rehab for injuries first, without bands or repeats", () => {
+    const sessions = [day("Bench press"), day("Chest-supported row")];
+    const s = suggestionsFor(0, sessions, library, [knee], lookup);
+    expect(s[0]).toMatchObject({
+      name: "Spanish squat",
+      reason: "For your left knee",
+      for_injury: true,
+      exercise: { sets: 5, reps: "45 sec hold" },
+    });
+    const names = s.map((x) => x.name);
+    expect(names).not.toContain("Band terminal knee extension");
+    expect(names).not.toContain("Chest-supported row");
+    expect(names).not.toContain("Couch stretch");
+  });
+  it("leaves out a muscle trained the day before or after", () => {
+    const sessions = [day("Bench press"), day("Plank"), day("Pull-up")];
+    const names = suggestionsFor(0, sessions, library, [], lookup).map(
+      (x) => x.name,
+    );
+    expect(names).not.toContain("Side plank");
+    expect(names).toContain("Spanish squat");
+  });
+  it("still offers rehab next to a day on the same muscle, last and marked", () => {
+    const sessions = [day("Bench press"), day("Leg press")];
+    const s = suggestionsFor(0, sessions, library, [knee], lookup);
+    expect(s.find((x) => x.name === "Spanish squat")?.reason).toBe(
+      "For your left knee · no day off",
+    );
+  });
+  it("picks a day where the muscle gets a day off", () => {
+    // Days 1 and 3 are next to the leg day.
+    const sessions = [day("Bench press"), day("Leg press"), day("Row"), day("Curl")];
+    expect([1, 3]).toContain(bestDay("Spanish squat", sessions, lookup));
+  });
+});
+
+describe("editing helpers", () => {
+  it("reads dosages", () => {
+    expect(fromDosage("3 × 12 each side")).toEqual({
+      sets: 3,
+      reps: "12 each side",
+    });
+    expect(fromDosage("1 min each direction")).toEqual({
+      sets: 3,
+      reps: "1 min each direction",
+    });
+  });
+  it("estimates a day's minutes", () => {
+    expect(estimateMinutes([ex("Plank", { reps: "30 sec" })], lookup)).toBe(5);
+    // A superset rests once a round.
+    expect(
+      estimateMinutes(
+        [ex("A", { superset: "A" }), ex("B", { superset: "A" })],
+        lookup,
+      ),
+    ).toBe(7);
+  });
+  it("undoes a superset left with one exercise", () => {
+    const list = [ex("A", { superset: "A" }), ex("B", { superset: "A" }), ex("C")];
+    expect(withoutExercise(list, 0).map((e) => [e.name, e.superset])).toEqual([
+      ["B", ""],
+      ["C", undefined],
+    ]);
+  });
+  it("drops a removed exercise's changes and moves later ones up", () => {
+    expect(
+      remapWithout(
+        {
+          swaps: { "0": "X", "1": "Y", "2": "Z" },
+          ended: [1, 2],
+          order: [2, 1, 0],
+          sets: { "1": 4 },
+        },
+        removedAt(1),
+      ),
+    ).toEqual({
+      swaps: { "0": "X", "1": "Z" },
+      ended: [1],
+      sides: {},
+      order: [1, 0],
+      sets: {},
+    });
+  });
+});
