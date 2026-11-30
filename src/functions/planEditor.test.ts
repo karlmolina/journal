@@ -14,6 +14,8 @@ import {
   suggestionsFor,
   trainedGroups,
   withoutExercise,
+  supersetWithNext,
+  leaveSuperset,
 } from "./planEditor";
 
 const lib = (
@@ -67,8 +69,8 @@ const day = (...names: string[]): PlannedSession => ({
 
 describe("trainedGroups", () => {
   it("uses the library, then guesses from the name", () => {
-    expect(trainedGroups("Spanish squat", lookup)).toEqual(["legs"]);
-    expect(trainedGroups("Back squat", lookup)).toEqual(["legs", "glutes_hips"]);
+    expect(trainedGroups("Spanish squat", lookup)).toEqual(["quads"]);
+    expect(trainedGroups("Back squat", lookup)).toEqual(["quads", "glutes"]);
     expect(trainedGroups("Chest supported cable row", lookup)[0]).toBe("back");
   });
   it("leaves out stretches and cardio", () => {
@@ -89,7 +91,7 @@ describe("recovery between days", () => {
       day("Leg press"),
       day("Chest-supported row"),
     ].map((s) => dayLoad(s, lookup));
-    expect(recoveryConflicts(loads)).toEqual([{ group: "legs", days: [0, 1] }]);
+    expect(recoveryConflicts(loads)).toEqual([{ group: "quads", days: [0, 1] }]);
   });
   it("doesn't flag a muscle only worked along the way", () => {
     // Bench works arms; the row's main group is back.
@@ -200,5 +202,22 @@ describe("editing helpers", () => {
       order: [1, 0],
       sets: {},
     });
+  });
+});
+
+describe("supersets in the editor", () => {
+  const letters = (list: PlannedExercise[]) =>
+    list.map((e) => `${e.name}${e.superset ? `:${e.superset}` : ""}`);
+  it("joins an exercise with the next, and grows a superset into a circuit", () => {
+    const list = [ex("A"), ex("B"), ex("C", { superset: "C" }), ex("D", { superset: "C" })];
+    expect(letters(supersetWithNext(list, 0))).toEqual(["A:A", "B:A", "C:B", "D:B"]);
+    expect(letters(supersetWithNext(list, 1))).toEqual(["A", "B:A", "C:A", "D:A"]);
+  });
+  it("leaves a superset, moving out of the middle of a circuit", () => {
+    const list = [ex("A", { superset: "A" }), ex("B", { superset: "A" }), ex("C", { superset: "A" }), ex("D")];
+    const left = leaveSuperset(list, 1);
+    expect(letters(left.exercises)).toEqual(["A:A", "C:A", "B", "D"]);
+    expect(left.from).toEqual([0, 2, 1, 3]);
+    expect(letters(leaveSuperset(list.slice(0, 2), 0).exercises)).toEqual(["B", "A"]);
   });
 });

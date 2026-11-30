@@ -330,6 +330,15 @@ export default function Plan() {
           onMoveToDay={(session, index, to) =>
             handleMoveToDay(selected, session, index, to)
           }
+          onReshape={(session, exercises, from) => {
+            if (from) follow(selected, session, movedTo(from));
+            saveSession(
+              selected,
+              session,
+              exercises,
+              "Couldn't change the superset.",
+            );
+          }}
           onDone={() => setEditingId(null)}
         />
       )}

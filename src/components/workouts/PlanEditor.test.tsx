@@ -77,6 +77,7 @@ const setup = (more: Partial<Parameters<typeof PlanEditor>[0]> = {}) => {
     onRemove: vi.fn(),
     onMove: vi.fn(),
     onMoveToDay: vi.fn(),
+    onReshape: vi.fn(),
     onDone: vi.fn(),
     ...more,
   };
@@ -87,10 +88,10 @@ const setup = (more: Partial<Parameters<typeof PlanEditor>[0]> = {}) => {
 describe("Editing a plan by hand", () => {
   it("flags a muscle trained two days in a row", () => {
     setup();
-    expect(screen.getByText(/Legs on Day 1 and Day 2, back to back/)).toBeTruthy();
+    expect(screen.getByText(/Quads on Day 1 and Day 2, back to back/)).toBeTruthy();
     const day1 = screen.getByRole("region", { name: "Day 1" });
     expect(
-      within(day1).getByText(/Legs is trained on Day 2 too, with no day off/),
+      within(day1).getByText(/Quads is trained on Day 2 too, with no day off/),
     ).toBeTruthy();
   });
 
@@ -98,10 +99,13 @@ describe("Editing a plan by hand", () => {
     const props = setup();
     const day2 = screen.getByRole("region", { name: "Day 2" });
     await userEvent.click(within(day2).getByRole("button", { name: /Leg press/ }));
-    await userEvent.selectOptions(
-      within(day2).getByLabelText("Move Leg press to another day"),
-      "2",
-    );
+    await userEvent.click(within(day2).getByRole("button", { name: "Move to day" }));
+    const days = within(day2).getByRole("group", {
+      name: "Move Leg press to another day",
+    });
+    // Day 1 is next to Day 2's legs... after the move, Day 3 is next to Day 1.
+    expect(within(days).queryByRole("button", { name: /Day 2/ })).toBeNull();
+    await userEvent.click(within(days).getByRole("button", { name: /Day 3/ }));
     expect(props.onMoveToDay).toHaveBeenCalledWith(1, 0, 2);
     await userEvent.click(within(day2).getByRole("button", { name: /Leg press/ }));
     await userEvent.click(within(day2).getByRole("button", { name: "Remove" }));
@@ -125,5 +129,30 @@ describe("Editing a plan by hand", () => {
       expect.any(Number),
       expect.objectContaining({ name: "Spanish squat", sets: 5, reps: "45 sec hold" }),
     );
+  });
+
+  it("makes a superset with the next exercise and leaves it", async () => {
+    const twoDays: WorkoutPlan = {
+      ...plan,
+      plan: {
+        ...plan.plan,
+        sessions: [
+          {
+            day: "",
+            focus: "Pull",
+            duration_minutes: 30,
+            exercises: [ex("Row"), ex("Curl"), ex("Plank")],
+          },
+        ],
+      },
+    };
+    const props = setup({ plan: twoDays });
+    await userEvent.click(screen.getByRole("button", { name: /^Row/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Superset with next" }));
+    expect(props.onReshape).toHaveBeenCalledWith(0, [
+      expect.objectContaining({ name: "Row", superset: "A" }),
+      expect.objectContaining({ name: "Curl", superset: "A" }),
+      expect.objectContaining({ name: "Plank" }),
+    ]);
   });
 });

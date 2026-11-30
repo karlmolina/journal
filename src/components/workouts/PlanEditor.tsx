@@ -20,6 +20,8 @@ import {
   groupName,
   injuryExercises,
   asPlanned,
+  leaveSuperset,
+  supersetWithNext,
   recoveryConflicts,
   suggestionsFor,
   trainedGroups,
@@ -158,6 +160,7 @@ export default function PlanEditor({
   onRemove,
   onMove,
   onMoveToDay,
+  onReshape,
   onDone,
 }: {
   plan: WorkoutPlan;
@@ -175,6 +178,13 @@ export default function PlanEditor({
   onRemove: (session: number, index: number) => void;
   onMove: (session: number, index: number, direction: -1 | 1) => void;
   onMoveToDay: (session: number, index: number, to: number) => void;
+  // A day's exercises regrouped into supersets; `from[i]` is where the
+  // exercise now at i was, when any moved.
+  onReshape: (
+    session: number,
+    exercises: PlannedExercise[],
+    from?: number[],
+  ) => void;
   onDone: () => void;
 }) {
   const { sessions } = plan.plan;
@@ -186,6 +196,8 @@ export default function PlanEditor({
   const [editing, setEditing] = useDraft<string | null>(scope, "editing", null);
   // The exercise whose actions show.
   const [open, setOpen] = useState<string | null>(null);
+  // The exercise whose day buttons show, to move it to another day.
+  const [moving, setMoving] = useState<string | null>(null);
 
   const loads = useMemo(
     () => sessions.map((s) => dayLoad(s, lookup)),
@@ -444,37 +456,44 @@ export default function PlanEditor({
                         >
                           Edit
                         </button>
-                        {sessions.length > 1 && (
-                          <select
-                            className="select select-sm rounded-full font-bold bg-base-content/8 border-0 w-auto"
-                            value=""
-                            onChange={(ev) => {
-                              const to = Number(ev.target.value);
+                        {j + 1 < s.exercises.length &&
+                          (!letter ||
+                            supersetLetter(s.exercises[j + 1]) !== letter) && (
+                            <button
+                              type="button"
+                              className={smallButton}
+                              onClick={() => {
+                                setOpen(null);
+                                onReshape(i, supersetWithNext(s.exercises, j));
+                              }}
+                            >
+                              Superset with next
+                            </button>
+                          )}
+                        {letter && (
+                          <button
+                            type="button"
+                            className={smallButton}
+                            onClick={() => {
                               setOpen(null);
-                              onMoveToDay(i, j, to);
+                              const left = leaveSuperset(s.exercises, j);
+                              onReshape(i, left.exercises, left.from);
                             }}
-                            aria-label={`Move ${e.name} to another day`}
                           >
-                            <option value="" disabled>
-                              Move to…
-                            </option>
-                            {sessions.map((_, d) =>
-                              d === i ? null : (
-                                <option key={d} value={d}>
-                                  {dayLabel(d)}
-                                  {(() => {
-                                    const main = groups[0];
-                                    return main &&
-                                      backToBack(d, main, loads).filter(
-                                        (n) => n !== i,
-                                      ).length > 0
-                                      ? " (no day off)"
-                                      : "";
-                                  })()}
-                                </option>
-                              ),
-                            )}
-                          </select>
+                            Leave superset
+                          </button>
+                        )}
+                        {sessions.length > 1 && (
+                          <button
+                            type="button"
+                            className={`${smallButton} ${moving === key ? "bg-base-content/15" : ""}`}
+                            onClick={() =>
+                              setMoving(moving === key ? null : key)
+                            }
+                            aria-expanded={moving === key}
+                          >
+                            Move to day
+                          </button>
                         )}
                         <button
                           type="button"
@@ -486,6 +505,48 @@ export default function PlanEditor({
                         >
                           Remove
                         </button>
+                        {moving === key && (
+                          <div
+                            className="mt-1 grid w-full grid-cols-3 gap-1.5"
+                            role="group"
+                            aria-label={`Move ${e.name} to another day`}
+                          >
+                            {sessions.map((_, d) => {
+                              if (d === i) return null;
+                              const main = groups[0];
+                              const clash =
+                                !!main &&
+                                backToBack(d, main, loads).some((n) => n !== i);
+                              return (
+                                <button
+                                  key={d}
+                                  type="button"
+                                  className="rounded-xl bg-base-content/8 px-2 py-1.5 text-center transition active:scale-95"
+                                  onClick={() => {
+                                    setOpen(null);
+                                    setMoving(null);
+                                    onMoveToDay(i, j, d);
+                                  }}
+                                >
+                                  <span className="block text-sm font-bold">
+                                    {dayLabel(d)}
+                                  </span>
+                                  {main && (
+                                    <span
+                                      className={`block text-xs font-semibold ${
+                                        clash
+                                          ? "text-warning-content dark:text-warning"
+                                          : quiet
+                                      }`}
+                                    >
+                                      {clash ? "No day off" : "Rested"}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     )}
                   </li>
