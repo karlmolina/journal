@@ -2,10 +2,14 @@ import type { Exercise } from "../hooks/useExercises";
 import type { Injury } from "../hooks/useInjuries";
 import type { PlannedExercise, PlannedSession } from "../hooks/useWorkoutPlans";
 import type { PlanChanges } from "../hooks/useWorkouts";
-import { guessBodyParts, muscleGroups } from "./bodyPartScores";
+import { guessBodyParts } from "./bodyPartScores";
 import { libraryRegion, placeLabel } from "./bodyRegions";
 import { nameKey } from "./exerciseName";
-import { plannedSeconds, remapPlanChanges, supersetLetter } from "./planProgress";
+import {
+  plannedSeconds,
+  remapPlanChanges,
+  supersetLetter,
+} from "./planProgress";
 
 // Guidance for editing a plan by hand: which muscle groups each day trains,
 // where the same group is trained two days in a row (no day to recover), and
@@ -20,8 +24,34 @@ export function trainedGroups(name: string, lookup: Lookup): string[] {
   if (e && e.category !== "strength" && e.category !== "stability") return [];
   const regions =
     e && e.body_regions.length > 0 ? e.body_regions : guessBodyParts(name);
-  return muscleGroups(regions).filter((g) => g !== "cardio");
+  return [
+    ...new Set(
+      regions.flatMap((r) => (RECOVERY_GROUPS[r] ? [RECOVERY_GROUPS[r]] : [])),
+    ),
+  ];
 }
+
+// The muscles that need a day off, by library region. Legs are split into
+// their own muscles; a knee exercise works the quads.
+const RECOVERY_GROUPS: Record<string, string> = {
+  chest: "chest",
+  upper_back: "back",
+  mid_back: "back",
+  lower_back: "back",
+  neck: "back",
+  shoulder: "shoulders",
+  arms: "arms",
+  elbow: "arms",
+  wrist_hand: "arms",
+  core: "core",
+  glute: "glutes",
+  hip: "glutes",
+  quad: "quads",
+  knee: "quads",
+  hamstring: "hamstrings",
+  calf: "calves",
+  ankle_foot: "ankles",
+};
 
 // How hard a day works a group: as an exercise's main group, or only along
 // the way (a bench press's arms).
@@ -91,11 +121,12 @@ export function estimateMinutes(
   let seconds = 0;
   for (let j = 0; j < exercises.length; j++) {
     const e = exercises[j];
-    const sides = e.unilateral ?? lookup(e.name)?.unilateral ? 2 : 1;
+    const sides = (e.unilateral ?? lookup(e.name)?.unilateral) ? 2 : 1;
     const work = (plannedSeconds(e.reps) ?? 40) * sides;
     const letter = supersetLetter(e);
     const lastOfRound =
-      !letter || supersetLetter(exercises[j + 1] ?? e) !== letter ||
+      !letter ||
+      supersetLetter(exercises[j + 1] ?? e) !== letter ||
       j + 1 >= exercises.length;
     seconds += e.sets * (work + (lastOfRound ? e.rest_seconds : 0));
   }
@@ -104,7 +135,9 @@ export function estimateMinutes(
 
 // No bands or sled in this gym.
 const MISSING_EQUIPMENT = /\bband|sled\b/i;
-export const needsMissingEquipment = (e: Pick<Exercise, "name" | "equipment">) =>
+export const needsMissingEquipment = (
+  e: Pick<Exercise, "name" | "equipment">,
+) =>
   MISSING_EQUIPMENT.test(e.name) || MISSING_EQUIPMENT.test(e.equipment ?? "");
 
 // Holds: planks, wall sits, isometrics, timed sets.
@@ -238,8 +271,11 @@ const GROUP_NAMES: Record<string, string> = {
   shoulders: "Shoulders",
   arms: "Arms",
   core: "Core",
-  glutes_hips: "Glutes",
-  legs: "Legs",
+  glutes: "Glutes",
+  quads: "Quads",
+  hamstrings: "Hamstrings",
+  calves: "Calves",
+  ankles: "Ankles",
 };
 export const groupName = (g: string) => GROUP_NAMES[g] ?? g;
 // The order rows show in.
@@ -257,7 +293,10 @@ export function bestDay(
   const score = (d: number) =>
     (main ? backToBack(d, main, loads).length * 100 : 0) +
     sessions[d].exercises.length;
-  return sessions.reduce((best, _, d) => (score(d) < score(best) ? d : best), 0);
+  return sessions.reduce(
+    (best, _, d) => (score(d) < score(best) ? d : best),
+    0,
+  );
 }
 
 // The day's exercises without the one at `index`. A superset left with one
@@ -301,4 +340,65 @@ export function remapWithout(
     ...(mapped.sets && { sets: keep(mapped.sets) }),
     ...(mapped.edits && { edits: keep(mapped.edits) }),
   };
+}
+
+// Superset letters as A, B, C... in order, one per run of two or more; an
+// exercise on its own has none.
+export function relabelSupersets(
+  exercises: PlannedExercise[],
+): PlannedExercise[] {
+  const out = exercises.map((e) => ({ ...e }));
+  let next = 0;
+  let j = 0;
+  while (j < out.length) {
+    const letter = supersetLetter(out[j]);
+    let k = j + 1;
+    if (letter) while (k < out.length && supersetLetter(out[k]) === letter) k++;
+    const label = k - j > 1 ? String.fromCharCode(65 + next++) : "";
+    for (let m = j; m < k; m++)
+      if (out[m].superset !== undefined || label) out[m].superset = label;
+    j = k;
+  }
+  return out;
+}
+
+// The exercise at `index` and the one after it, with their supersets, made
+// one superset (or circuit).
+export function supersetWithNext(
+  exercises: PlannedExercise[],
+  index: number,
+): PlannedExercise[] {
+  if (index + 1 >= exercises.length) return exercises;
+  const join = (j: number) => {
+    const letter = supersetLetter(exercises[j]);
+    return letter
+      ? exercises.flatMap((e, k) => (supersetLetter(e) === letter ? [k] : []))
+      : [j];
+  };
+  const members = new Set([...join(index), ...join(index + 1)]);
+  return relabelSupersets(
+    exercises.map((e, k) => (members.has(k) ? { ...e, superset: "#" } : e)),
+  );
+}
+
+// Takes the exercise at `index` out of its superset. From the middle of a
+// circuit it moves to just after it, so the rest stay together. `from[i]` is
+// where the exercise now at i used to be.
+export function leaveSuperset(
+  exercises: PlannedExercise[],
+  index: number,
+): { exercises: PlannedExercise[]; from: number[] } {
+  const letter = supersetLetter(exercises[index]);
+  let end = index;
+  while (
+    end + 1 < exercises.length &&
+    supersetLetter(exercises[end + 1]) === letter
+  )
+    end++;
+  const from = exercises.map((_, k) => k);
+  from.splice(end, 0, ...from.splice(index, 1));
+  const moved = from.map((k) =>
+    k === index ? { ...exercises[k], superset: "" } : exercises[k],
+  );
+  return { exercises: relabelSupersets(moved), from };
 }
