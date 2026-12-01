@@ -780,6 +780,7 @@ export default function ActiveWorkout({
         </div>
         {!complete && <ExerciseHowTo exercise={lookup(e.name)} />}
         {loggedSets}
+        {anotherButton(e.name)}
       </section>
     );
   };
@@ -866,6 +867,7 @@ export default function ActiveWorkout({
               isUnilateral={isUnilateral}
               hideNames
             />
+            {anotherButton(o.name)}
           </section>
         </li>
       ));
@@ -1027,6 +1029,57 @@ export default function ActiveWorkout({
       )}
     </DragSortList>
   );
+
+  // Without a plan, any exercise done today can have another set: tap its
+  // card. One from the list gets a set more and becomes the current one;
+  // one done on the fly joins the list first.
+  const [pickName, setPickName] = useState<string | null>(null);
+  if (pickName && indexOf(pickName) !== -1) {
+    setPicked(indexOf(pickName));
+    setPickName(null);
+  }
+  const another = async (name: string) => {
+    const i = indexOf(name);
+    if (i !== -1) {
+      const e = exercises[i];
+      const group = groupOf(i);
+      const all = group ? members(group) : [e];
+      if (setsDone(e, sets) >= e.sets && e.planned_sets < MAX_ROUNDS)
+        onPlanChange(
+          setSetCount(
+            workout.plan_changes,
+            all.map((m) => m.index),
+            e.planned_sets + 1,
+          ),
+        );
+      setPicked(i);
+      return;
+    }
+    const last = setsOf(name).at(-1);
+    const ok = await onAddExercise(
+      {
+        name,
+        sets: done(name) + 1,
+        reps: String(last?.reps ?? 10),
+        rest_seconds: 60,
+        notes: "",
+        ...(last?.weight != null && { weight: last.weight }),
+      },
+      false,
+    );
+    if (ok) setPickName(name);
+  };
+  const anotherButton = (name: string) =>
+    planned?.free &&
+    !setBusy && (
+      <button
+        type="button"
+        className="btn btn-ghost btn-sm rounded-full font-bold text-primary dark:text-[color-mix(in_oklab,var(--color-primary),white_65%)] self-start -ml-3"
+        onClick={() => another(name)}
+      >
+        Start a set
+      </button>
+    );
 
   const addButton = (
     <button
