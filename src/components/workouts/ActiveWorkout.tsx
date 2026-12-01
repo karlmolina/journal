@@ -1106,15 +1106,6 @@ export default function ActiveWorkout({
               >
                 {timer(undefined, fixing && fixingEditor(fixing))}
               </section>
-              {!setBusy && (
-                <button
-                  type="button"
-                  className={`${primaryClass} mt-3`}
-                  onClick={() => setFinishing(true)}
-                >
-                  Finish workout
-                </button>
-              )}
             </>
           )}
           {shownIndex === null && !planned.free && (

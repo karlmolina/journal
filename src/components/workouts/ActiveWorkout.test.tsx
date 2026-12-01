@@ -357,8 +357,9 @@ describe("active workout", () => {
     expect(screen.getByText("Rowing machine")).toBeInTheDocument();
     expect(screen.queryByText("Not in the list")).not.toBeInTheDocument();
     expect(screen.queryByText(/planned set/)).not.toBeInTheDocument();
-    // The next exercise's card stays open above Finish workout.
-    expect(button("Finish workout")).toBeInTheDocument();
+    // No Finish workout: the clock finishes it, the next exercise's card
+    // stays open.
+    noButton("Finish workout");
     expect(button("+ Add exercise")).toBeInTheDocument();
   });
 });
