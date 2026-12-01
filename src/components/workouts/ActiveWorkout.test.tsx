@@ -343,4 +343,23 @@ describe("active workout", () => {
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+
+  it("doesn't talk about a plan in a workout without one", () => {
+    const w = renderWorkout(
+      [exercise("Squat", { sets: 1 })],
+      [doneSet("Squat"), doneSet("Rowing machine")],
+      null,
+      [],
+      true,
+    );
+    render(<w.Harness />);
+
+    expect(screen.getByText("Rowing machine")).toBeInTheDocument();
+    expect(screen.queryByText("Not in the list")).not.toBeInTheDocument();
+    expect(screen.queryByText(/planned set/)).not.toBeInTheDocument();
+    // No Finish workout: the clock finishes it, the next exercise's card
+    // stays open.
+    noButton("Finish workout");
+    expect(button("+ Add exercise")).toBeInTheDocument();
+  });
 });
