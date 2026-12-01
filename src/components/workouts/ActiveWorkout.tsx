@@ -447,9 +447,16 @@ export default function ActiveWorkout({
 
   // The set just stopped, fixable in place until the next one starts: its
   // time on the big clock, side, reps and weight, saving as they change.
-  const fixingEditor = (s: WorkoutSet) => (
+  // Named when it sits in a card that isn't its exercise's own.
+  const fixingEditor = (s: WorkoutSet, named = false) => (
     <div className="flex flex-col gap-2">
       <div className="flex flex-col rounded-2xl bg-base-content/5 p-3">
+        {named && (
+          <p className="text-xs font-semibold tracking-wide text-base-content/55 dark:text-base-content/75 mb-1">
+            Just done · {s.exercise_name}
+            {s.side && ` · ${s.side[0].toUpperCase()}${s.side.slice(1)}`}
+          </p>
+        )}
         <SetForm
           key={s.id}
           suggestions={suggestions}
@@ -1157,7 +1164,7 @@ export default function ActiveWorkout({
                 ref={currentCard}
                 className={`${resting ? restCardClass : cardClass} scroll-mt-4`}
               >
-                {timer(undefined, fixing && fixingEditor(fixing))}
+                {timer(undefined, fixing && fixingEditor(fixing, true))}
               </section>
             </>
           )}
@@ -1191,7 +1198,7 @@ export default function ActiveWorkout({
                   ref={currentCard}
                   className={`${resting ? restCardClass : cardClass} scroll-mt-4`}
                 >
-                  {timer(undefined, fixing && fixingEditor(fixing))}
+                  {timer(undefined, fixing && fixingEditor(fixing, true))}
                 </section>
               )}
             </>
@@ -1200,7 +1207,7 @@ export default function ActiveWorkout({
       ) : (
         <>
           <section ref={currentCard} className={`${cardClass} scroll-mt-4`}>
-            {timer(undefined, fixing && fixingEditor(fixing))}
+            {timer(undefined, fixing && fixingEditor(fixing, true))}
           </section>
           {/* Not mid-set: the timer stays with the set it's timing. */}
           {adding ? addForm : !setBusy && addButton}
