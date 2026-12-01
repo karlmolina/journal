@@ -680,8 +680,12 @@ export default function SetTimer({
           </div>
         </div>
       );
+    // What the rest is before, so the card says which exercise is next.
     return (
       <div className="flex flex-col items-center text-center">
+        {name.trim() && (
+          <div className="w-full text-left">{header(name.trim())}</div>
+        )}
         {restBlock}
         {aboveClock && (
           <div key="above" className="w-full text-left mt-3">

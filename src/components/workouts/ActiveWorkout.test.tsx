@@ -401,4 +401,19 @@ describe("active workout", () => {
       exercise_name: "Rowing machine",
     });
   });
+
+  it("names the exercise and the set just done in the card without a plan", async () => {
+    const user = userEvent.setup();
+    const w = renderWorkout([], [], null, [], true);
+    render(<w.Harness />);
+
+    await user.type(screen.getByPlaceholderText(/Exercise/), "Curl");
+    await doSet(user);
+    expect(screen.getByText("Just done · Curl")).toBeInTheDocument();
+    await user.click(button("Rest"));
+    expect(screen.getAllByText("Resting").length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText("Curl").some((el) => el.className.includes("text-4xl")),
+    ).toBe(true);
+  });
 });
