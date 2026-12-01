@@ -288,8 +288,13 @@ export default function ActiveWorkout({
     timerPhase === "done" && fixing ? indexOf(fixing.exercise_name) : -1;
   const shownIndex = held !== -1 ? held : selectedIndex;
   const shown = shownIndex !== null ? exercises[shownIndex] : undefined;
+  // A workout without a plan keeps it open: there's nothing to finish
+  // first, so the next exercise is always one name away.
   const showEmpty =
-    exercises.length === 0 || extraOpen || timerPhase !== "ready";
+    exercises.length === 0 ||
+    extraOpen ||
+    timerPhase !== "ready" ||
+    !!planned?.free;
   // Which set it is: the one just done while it's being fixed, else the next.
   const setLabel =
     shown &&
@@ -845,9 +850,12 @@ export default function ActiveWorkout({
       .map((o) => (
         <li key={`off:${o.name}`}>
           <section className={`${cardClass} flex flex-col gap-2`}>
-            <p className="text-xs font-semibold tracking-wide text-base-content/55 dark:text-base-content/75">
-              {planned?.free ? "Not in the list" : "Not in the plan"}
-            </p>
+            {/* Without a plan, every exercise is just part of the workout. */}
+            {!planned?.free && (
+              <p className="text-xs font-semibold tracking-wide text-base-content/55 dark:text-base-content/75">
+                Not in the plan
+              </p>
+            )}
             <p className="text-xl font-bold leading-tight">{o.name}</p>
             <SetList
               sets={setsOf(o.name)}
@@ -1087,10 +1095,29 @@ export default function ActiveWorkout({
             </button>
           ) : adding ? (
             addRun === -1 && addForm
-          ) : shownIndex === null && exercises.length > 0 ? null : (
+          ) : shownIndex === null && exercises.length > 0 && !planned.free ? null : (
             addButton
           )}
-          {shownIndex === null && (
+          {shownIndex === null && planned.free && (
+            <>
+              <section
+                ref={currentCard}
+                className={`${resting ? restCardClass : cardClass} scroll-mt-4`}
+              >
+                {timer(undefined, fixing && fixingEditor(fixing))}
+              </section>
+              {!setBusy && (
+                <button
+                  type="button"
+                  className={`${primaryClass} mt-3`}
+                  onClick={() => setFinishing(true)}
+                >
+                  Finish workout
+                </button>
+              )}
+            </>
+          )}
+          {shownIndex === null && !planned.free && (
             <>
               {exercises.length > 0 && (
                 <div className="flex flex-col items-center pt-4">

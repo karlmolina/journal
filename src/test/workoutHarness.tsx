@@ -42,6 +42,8 @@ export function renderWorkout(
   supersets: string[][] | null = null,
   // Finished workouts, newest first, for what you did last time.
   history: Workout[] = [],
+  // A workout without a plan: `exercises` stand for the ones added to it.
+  free = false,
 ) {
   const onAddSet = vi.fn();
   const onRemoveSets = vi.fn();
@@ -78,15 +80,28 @@ export function renderWorkout(
     return (
       <ActiveWorkout
         workout={workout}
-        planned={{
-          planTitle: "Test plan",
-          session: {
-            day: "Day 1",
-            focus: "Everything",
-            duration_minutes: 30,
-            exercises: today,
-          },
-        }}
+        planned={
+          free
+            ? {
+                planTitle: "",
+                free: true,
+                session: {
+                  day: "",
+                  focus: "Workout",
+                  duration_minutes: 0,
+                  exercises: today,
+                },
+              }
+            : {
+                planTitle: "Test plan",
+                session: {
+                  day: "Day 1",
+                  focus: "Everything",
+                  duration_minutes: 30,
+                  exercises: today,
+                },
+              }
+        }
         suggestions={["Goblet squat"]}
         timerKey="set_timer_test"
         prefillFor={prefillFor}
