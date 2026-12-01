@@ -362,4 +362,43 @@ describe("active workout", () => {
     noButton("Finish workout");
     expect(button("+ Add exercise")).toBeInTheDocument();
   });
+
+  it("starts another set of a done exercise in a workout without a plan", async () => {
+    const user = userEvent.setup();
+    const w = renderWorkout(
+      [exercise("Squat", { sets: 1 })],
+      [doneSet("Squat"), doneSet("Rowing machine")],
+      null,
+      [],
+      true,
+    );
+    render(<w.Harness />);
+
+    await user.click(screen.getAllByRole("button", { name: "Start a set" })[0]);
+    await doSet(user);
+    expect(w.onAddSet.mock.calls[0][0]).toMatchObject({ exercise_name: "Squat" });
+  });
+
+  it("starts a set of an exercise done on the fly in a workout without a plan", async () => {
+    const user = userEvent.setup();
+    const w = renderWorkout(
+      [exercise("Squat", { sets: 1 })],
+      [doneSet("Squat"), doneSet("Rowing machine")],
+      null,
+      [],
+      true,
+    );
+    render(<w.Harness />);
+
+    const buttons = screen.getAllByRole("button", { name: "Start a set" });
+    await user.click(buttons[buttons.length - 1]);
+    expect(w.onAddExercise.mock.calls[0][0]).toMatchObject({
+      name: "Rowing machine",
+      sets: 2,
+    });
+    await doSet(user);
+    expect(w.onAddSet.mock.calls[0][0]).toMatchObject({
+      exercise_name: "Rowing machine",
+    });
+  });
 });
