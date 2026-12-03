@@ -336,6 +336,9 @@ export function remapWithout(
     swaps: keep(mapped.swaps) ?? {},
     ended: (mapped.ended ?? []).filter((i) => i >= 0),
     sides: keep(mapped.sides) ?? {},
+    ...(mapped.removed && {
+      removed: mapped.removed.filter((i) => i >= 0),
+    }),
     ...(mapped.order && { order: mapped.order.filter((i) => i >= 0) }),
     ...(mapped.sets && { sets: keep(mapped.sets) }),
     ...(mapped.edits && { edits: keep(mapped.edits) }),

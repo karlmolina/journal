@@ -327,7 +327,7 @@ export default function SetTimer({
       exercise_name: state.exercise,
       reps: /^\s*[1-9]\d*\s*$/.test(reps) ? Number(reps) : null,
       weight: /^\s*\d+(\.\d+)?\s*$/.test(weight) ? Number(weight) : null,
-      duration_seconds: since(state.startedAt, at) || null,
+      duration_seconds: since(state.startedAt, state.pausedAt ?? at) || null,
       side: state.side ?? null,
     };
     onSave({ ...set, rest_seconds: state.restSeconds ?? null });
@@ -337,6 +337,31 @@ export default function SetTimer({
       side: state.side,
       then: afterSaving(set, at, true),
       undo: { ...state, reps, weight },
+    });
+  };
+
+  // Pause the set's clock (interrupted mid-set), and carry on from where it
+  // stood: the start moves on by however long it was paused.
+  const pauseSet = () => {
+    if (state.phase !== "running" || state.pausedAt != null) return;
+    setState({ ...state, pausedAt: Date.now() });
+  };
+  const resumeSet = () => {
+    if (state.phase !== "running" || state.pausedAt == null) return;
+    const { pausedAt, ...going } = state;
+    setState({
+      ...going,
+      startedAt: state.startedAt + (Date.now() - pausedAt),
+    });
+  };
+  // The set's clock back to 0:00, still going (or still paused).
+  const resetSet = () => {
+    if (state.phase !== "running") return;
+    const at = Date.now();
+    setState({
+      ...state,
+      startedAt: at,
+      ...(state.pausedAt != null && { pausedAt: at }),
     });
   };
 
@@ -444,6 +469,7 @@ export default function SetTimer({
 
   if (state.phase === "running") {
     const fields = { ...planned(state.exercise), ...state };
+    const paused = state.pausedAt != null;
     return (
       <div className="flex flex-col">
         {header(state.exercise)}
@@ -487,8 +513,14 @@ export default function SetTimer({
                       </p>
                     ) : (
                       <input
-                        className="pointer-events-none w-full bg-transparent text-center text-4xl font-extrabold tracking-tight tabular-nums outline-none"
-                        value={formatClock(since(state.startedAt))}
+                        className={`pointer-events-none w-full bg-transparent text-center text-4xl font-extrabold tracking-tight tabular-nums outline-none ${
+                          paused
+                            ? "text-base-content/45 dark:text-base-content/65"
+                            : ""
+                        }`}
+                        value={formatClock(
+                          since(state.startedAt, state.pausedAt ?? now),
+                        )}
                         readOnly
                         tabIndex={-1}
                         aria-label="Time"
@@ -497,6 +529,27 @@ export default function SetTimer({
                   </div>
                 }
               />
+              {countdown === 0 && (
+                <div className="flex justify-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    className={clockButtonClass}
+                    onClick={paused ? resumeSet : pauseSet}
+                    aria-pressed={paused}
+                  >
+                    {paused ? <PlayIcon /> : <PauseIcon />}
+                    {paused ? "Resume" : "Pause"}
+                  </button>
+                  <button
+                    type="button"
+                    className={clockButtonClass}
+                    onClick={resetSet}
+                  >
+                    <ResetIcon />
+                    Reset
+                  </button>
+                </div>
+              )}
               <div className={fromRest ? "animate-section-open" : ""}>
                 <div className="min-h-0 overflow-hidden">
                   <div className="flex flex-col gap-2 pt-2">
@@ -778,3 +831,43 @@ export default function SetTimer({
     </div>
   );
 }
+
+const clockButtonClass =
+  "btn btn-sm rounded-full border-0 shadow-none bg-base-content/8 font-bold gap-1.5 px-4";
+
+const PauseIcon = () => (
+  <svg
+    viewBox="0 0 20 20"
+    fill="currentColor"
+    className="h-4 w-4"
+    aria-hidden="true"
+  >
+    <path d="M5.75 3a.75.75 0 0 0-.75.75v12.5c0 .41.34.75.75.75h1.5a.75.75 0 0 0 .75-.75V3.75A.75.75 0 0 0 7.25 3h-1.5ZM12.75 3a.75.75 0 0 0-.75.75v12.5c0 .41.34.75.75.75h1.5a.75.75 0 0 0 .75-.75V3.75a.75.75 0 0 0-.75-.75h-1.5Z" />
+  </svg>
+);
+
+const PlayIcon = () => (
+  <svg
+    viewBox="0 0 20 20"
+    fill="currentColor"
+    className="h-4 w-4"
+    aria-hidden="true"
+  >
+    <path d="M6.3 2.84A1.5 1.5 0 0 0 4 4.11v11.78a1.5 1.5 0 0 0 2.3 1.27l9.34-5.89a1.5 1.5 0 0 0 0-2.54L6.3 2.84Z" />
+  </svg>
+);
+
+const ResetIcon = () => (
+  <svg
+    viewBox="0 0 20 20"
+    fill="currentColor"
+    className="h-4 w-4"
+    aria-hidden="true"
+  >
+    <path
+      fillRule="evenodd"
+      d="M15.31 11.42a5.5 5.5 0 0 1-9.2 2.47l-.3-.3h2.43a.75.75 0 0 0 0-1.5H4.47a.75.75 0 0 0-.75.75v3.77a.75.75 0 0 0 1.5 0v-2.12l.31.31a7 7 0 0 0 11.71-3.14.75.75 0 1 0-1.45-.39Zm1.12-6.84a.75.75 0 0 0-.75.75v2.12l-.31-.31A7 7 0 0 0 3.66 10.28a.75.75 0 0 0 1.45.39 5.5 5.5 0 0 1 9.2-2.47l.3.3h-2.43a.75.75 0 0 0 0 1.5h3.77a.75.75 0 0 0 .75-.75V5.33a.75.75 0 0 0-.75-.75Z"
+      clipRule="evenodd"
+    />
+  </svg>
+);

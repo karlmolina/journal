@@ -201,7 +201,10 @@ export function applyPlanChanges(
         : { ...counted, unilateral, sides_changed: true };
     return ended ? { ...sided, ended } : sided;
   });
-  return workoutOrder(changes, all.length).map((i) => changed[i]);
+  const removed = new Set(changes?.removed ?? []);
+  return workoutOrder(changes, all.length)
+    .filter((i) => !removed.has(i))
+    .map((i) => changed[i]);
 }
 
 // Swaps the exercise at `index`; swapping back to the plan's undoes it. Either
@@ -240,6 +243,19 @@ export const endExercise = (
   ended: [
     ...(changes?.ended ?? []).filter((i) => i !== index),
     ...(ended ? [index] : []),
+  ],
+});
+
+// Takes the exercise at `index` out of this workout, or puts it back.
+export const removeFromWorkout = (
+  changes: PlanChanges | null,
+  index: number,
+  removed: boolean,
+): PlanChanges => ({
+  ...changes,
+  removed: [
+    ...(changes?.removed ?? []).filter((i) => i !== index),
+    ...(removed ? [index] : []),
   ],
 });
 
@@ -412,6 +428,7 @@ export const remapPlanChanges = (
       one,
     ]),
   ),
+  ...(changes.removed && { removed: changes.removed.map(to) }),
   ...(changes.order && { order: changes.order.map(to) }),
   ...(changes.sets && {
     sets: Object.fromEntries(

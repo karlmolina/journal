@@ -49,6 +49,8 @@ export interface PlanChanges {
   swaps?: Record<string, string>;
   // Finished before all their sets were done.
   ended?: number[];
+  // Taken out of this workout altogether.
+  removed?: number[];
   // Switched between one side at a time (true) and both sides at once
   // (false), just this workout.
   sides?: Record<string, boolean>;

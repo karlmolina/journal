@@ -91,7 +91,8 @@ function RestField({
 // another for this workout (the swap field sits right in the dialog), add a
 // note on it, end
 // it before all its sets are done, switch it between one side at a time
-// and both sides at once, add another exercise right after it, or fix the
+// and both sides at once, add another exercise right after it, remove it
+// from this workout (before any of its sets), or fix the
 // rest taken before each of its sets.
 export default function StepActions({
   step,
@@ -104,6 +105,7 @@ export default function StepActions({
   running = false,
   onSwap,
   onEnd,
+  onRemove,
   onSides,
   onRest,
   onAddAfter,
@@ -127,6 +129,8 @@ export default function StepActions({
   running?: boolean;
   onSwap: (name: string) => void;
   onEnd: (ended: boolean) => void;
+  // Takes it out of this workout (before any of its sets).
+  onRemove?: () => void;
   // Does it one side at a time (true) or both sides at once, this workout.
   onSides: (unilateral: boolean) => void;
   onRest: (set: WorkoutSet, seconds: number | null) => void;
@@ -372,6 +376,15 @@ export default function StepActions({
                     {step.unilateral
                       ? "Both sides at once"
                       : "Back to one side at a time"}
+                  </button>
+                )}
+                {onRemove && (
+                  <button
+                    type="button"
+                    className={optionClass}
+                    onClick={then(onRemove)}
+                  >
+                    Remove from today
                   </button>
                 )}
                 {running ? null : step.ended ? (
