@@ -405,3 +405,190 @@ export function leaveSuperset(
   );
   return { exercises: relabelSupersets(moved), from };
 }
+
+// The body regions an exercise works: the library's, else a guess from its
+// name.
+export function exerciseRegions(name: string, lookup: Lookup): string[] {
+  const e = lookup(name);
+  return e && e.body_regions.length > 0 ? e.body_regions : guessBodyParts(name);
+}
+
+// For each injury still healing, the exercises picked that work its region.
+export function injuryCoverage(
+  names: string[],
+  injuries: Injury[],
+  lookup: Lookup,
+) {
+  return injuries
+    .filter((i) => !i.healed_on)
+    .map((injury) => {
+      const region = libraryRegion(injury.region);
+      return {
+        injury,
+        label: placeLabel(injury.region, injury.side),
+        exercises: names.filter((n) =>
+          exerciseRegions(n, lookup).includes(region),
+        ),
+      };
+    });
+}
+
+// How many of the exercises picked train each muscle group as their main
+// one, in GROUP_ORDER.
+export function groupCounts(names: string[], lookup: Lookup) {
+  const counts = new Map<string, number>();
+  for (const n of names) {
+    const main = trainedGroups(n, lookup)[0];
+    if (main) counts.set(main, (counts.get(main) ?? 0) + 1);
+  }
+  return GROUP_ORDER.filter((g) => counts.has(g)).map((g) => ({
+    group: g,
+    count: counts.get(g)!,
+  }));
+}
+
+// Pairs of days in a row, the last day before Day 1 (see recoveryConflicts).
+function dayPairs(n: number): [number, number][] {
+  const pairs: [number, number][] = [];
+  for (let d = 0; d + 1 < n; d++) pairs.push([d, d + 1]);
+  if (n > 2) pairs.push([n - 1, 0]);
+  return pairs;
+}
+
+// Spreads exercises over `dayCount` days: about as many on each day, and no
+// muscle trained as the main one on two days in a row (Day 1 follows the
+// last). A muscle's exercises go together on the same days where they can,
+// which leaves it days off in between. Gives each day's names, in the order
+// they were picked. Where a muscle can't get a day off (more days with it
+// than fit), it keeps the fewest days back to back.
+export function spreadAcrossDays(
+  names: string[],
+  dayCount: number,
+  lookup: Lookup,
+): string[][] {
+  const n = Math.max(1, Math.floor(dayCount));
+  const mains = names.map((name) => trainedGroups(name, lookup)[0]);
+  const pairs = dayPairs(n);
+
+  // How bad a spread of the exercises at `which` (on `days`) is: a muscle
+  // back to back counts most, then uneven days, then mixing muscles on a day.
+  const cost = (which: number[], days: number[]) => {
+    const groups = Array.from({ length: n }, () => new Set<string>());
+    const counts = new Array<number>(n).fill(0);
+    which.forEach((i, k) => {
+      counts[days[k]]++;
+      if (mains[i]) groups[days[k]].add(mains[i]);
+    });
+    let clashes = 0;
+    for (const [a, b] of pairs)
+      for (const g of groups[a]) if (groups[b].has(g)) clashes++;
+    const mean = which.length / n;
+    const uneven = counts.reduce((sum, c) => sum + (c - mean) ** 2, 0);
+    const mixed = groups.reduce((sum, g) => sum + g.size, 0);
+    return clashes * 1000 + uneven * 10 + mixed;
+  };
+
+  // The muscles with the most exercises go first, each exercise to the
+  // best day for the ones placed so far.
+  const frequency = new Map<string, number>();
+  for (const g of mains) if (g) frequency.set(g, (frequency.get(g) ?? 0) + 1);
+  const often = (i: number) => (mains[i] ? frequency.get(mains[i])! : 0);
+  const order = names
+    .map((_, i) => i)
+    .sort(
+      (a, b) =>
+        often(b) - often(a) ||
+        (mains[a] ?? "").localeCompare(mains[b] ?? "") ||
+        a - b,
+    );
+  const placed: number[] = [];
+  const assign: number[] = [];
+  for (const i of order) {
+    let best = 0;
+    let bestCost = Infinity;
+    for (let d = 0; d < n; d++) {
+      const c = cost([...placed, i], [...assign, d]);
+      if (c < bestCost) [best, bestCost] = [d, c];
+    }
+    placed.push(i);
+    assign.push(best);
+  }
+
+  // Then moves and swaps, while any makes it better.
+  let current = cost(placed, assign);
+  const tryIt = (undo: () => void) => {
+    const c = cost(placed, assign);
+    if (c < current) {
+      current = c;
+      return true;
+    }
+    undo();
+    return false;
+  };
+  for (let round = 0; round < 50; round++) {
+    let better = false;
+    for (let k = 0; k < assign.length; k++)
+      for (let d = 0; d < n; d++) {
+        const was = assign[k];
+        if (was === d) continue;
+        assign[k] = d;
+        if (tryIt(() => (assign[k] = was))) better = true;
+      }
+    for (let k = 0; k < assign.length; k++)
+      for (let m = k + 1; m < assign.length; m++) {
+        if (assign[k] === assign[m]) continue;
+        const swap = () => ([assign[k], assign[m]] = [assign[m], assign[k]]);
+        swap();
+        if (tryIt(swap)) better = true;
+      }
+    if (!better) break;
+  }
+
+  const days: string[][] = Array.from({ length: n }, () => []);
+  const dayOf = new Map(placed.map((i, k) => [i, assign[k]]));
+  names.forEach((name, i) => days[dayOf.get(i)!].push(name));
+  return days;
+}
+
+// A day's focus from its main muscles, most exercises first.
+export function dayFocus(names: string[], lookup: Lookup): string {
+  const top = groupCounts(names, lookup)
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 3)
+    .map((g) => groupName(g.group));
+  return top.length > 0 ? top.join(", ") : "Mixed";
+}
+
+// Plan days from the spread: each exercise as the plan had it (sets, reps,
+// weight, goal), else as the library doses it. Supersets don't carry over,
+// since their partners may be on other days now.
+export function sessionsFrom(
+  days: string[][],
+  current: PlannedExercise[],
+  lookup: Lookup,
+): PlannedSession[] {
+  const had = new Map(current.map((e) => [nameKey(e.name), e]));
+  return days.map((names, d) => {
+    const exercises = names.map((name): PlannedExercise => {
+      const old = had.get(nameKey(name));
+      if (old) return { ...old, superset: "" };
+      const found = lookup(name);
+      return found
+        ? asPlanned(found)
+        : {
+            name,
+            sets: 3,
+            reps: "10",
+            rest_seconds: 45,
+            notes: "",
+            weight: null,
+          };
+    });
+    return {
+      day: `Day ${d + 1}`,
+      focus: dayFocus(names, lookup),
+      duration_minutes: estimateMinutes(exercises, lookup),
+      exercises,
+    };
+  });
+}

@@ -31,9 +31,24 @@ const plan: WorkoutPlan = {
     summary: "",
     safety_notes: [],
     sessions: [
-      { day: "", focus: "Legs", duration_minutes: 30, exercises: [ex("Back squat")] },
-      { day: "", focus: "More legs", duration_minutes: 30, exercises: [ex("Leg press")] },
-      { day: "", focus: "Pull", duration_minutes: 30, exercises: [ex("Pull-up")] },
+      {
+        day: "",
+        focus: "Legs",
+        duration_minutes: 30,
+        exercises: [ex("Back squat")],
+      },
+      {
+        day: "",
+        focus: "More legs",
+        duration_minutes: 30,
+        exercises: [ex("Leg press")],
+      },
+      {
+        day: "",
+        focus: "Pull",
+        duration_minutes: 30,
+        exercises: [ex("Pull-up")],
+      },
     ],
   },
 };
@@ -61,7 +76,13 @@ const knee: Injury = {
   started_on: "2026-11-01",
   healed_on: null,
   injury_checkins: [
-    { id: "c1", injury_id: "i1", checked_on: "2026-11-20", pain: 3, notes: null },
+    {
+      id: "c1",
+      injury_id: "i1",
+      checked_on: "2026-11-20",
+      pain: 3,
+      notes: null,
+    },
   ],
 };
 
@@ -78,6 +99,7 @@ const setup = (more: Partial<Parameters<typeof PlanEditor>[0]> = {}) => {
     onMove: vi.fn(),
     onMoveToDay: vi.fn(),
     onReshape: vi.fn(),
+    onBuild: vi.fn(),
     onDone: vi.fn(),
     ...more,
   };
@@ -88,7 +110,9 @@ const setup = (more: Partial<Parameters<typeof PlanEditor>[0]> = {}) => {
 describe("Editing a plan by hand", () => {
   it("flags a muscle trained two days in a row", () => {
     setup();
-    expect(screen.getByText(/Quads on Day 1 and Day 2, back to back/)).toBeTruthy();
+    expect(
+      screen.getByText(/Quads on Day 1 and Day 2, back to back/),
+    ).toBeTruthy();
     const day1 = screen.getByRole("region", { name: "Day 1" });
     expect(
       within(day1).getByText(/Quads is trained on Day 2 too, with no day off/),
@@ -98,8 +122,12 @@ describe("Editing a plan by hand", () => {
   it("removes and moves exercises", async () => {
     const props = setup();
     const day2 = screen.getByRole("region", { name: "Day 2" });
-    await userEvent.click(within(day2).getByRole("button", { name: /Leg press/ }));
-    await userEvent.click(within(day2).getByRole("button", { name: "Move to day" }));
+    await userEvent.click(
+      within(day2).getByRole("button", { name: /Leg press/ }),
+    );
+    await userEvent.click(
+      within(day2).getByRole("button", { name: "Move to day" }),
+    );
     const days = within(day2).getByRole("group", {
       name: "Move Leg press to another day",
     });
@@ -107,27 +135,41 @@ describe("Editing a plan by hand", () => {
     expect(within(days).queryByRole("button", { name: /Day 2/ })).toBeNull();
     await userEvent.click(within(days).getByRole("button", { name: /Day 3/ }));
     expect(props.onMoveToDay).toHaveBeenCalledWith(1, 0, 2);
-    await userEvent.click(within(day2).getByRole("button", { name: /Leg press/ }));
+    await userEvent.click(
+      within(day2).getByRole("button", { name: /Leg press/ }),
+    );
     await userEvent.click(within(day2).getByRole("button", { name: "Remove" }));
     expect(props.onRemove).toHaveBeenCalledWith(1, 0);
   });
 
-  it("suggests rehab for an injury on a day that rests the muscle", async () => {
+  it("opens the builder instead of listing injury rehab", async () => {
     const props = setup();
-    const injuries = screen.getByRole("region", { name: "For your injuries" });
-    expect(within(injuries).getByText(/Left knee/)).toBeTruthy();
-    // Day 3 is next to Day 1 (legs), so every day is next to legs; it picks
-    // the one with the fewest clashes.
-    await userEvent.click(
-      within(injuries).getByRole("button", { name: /Add Spanish squat to/ }),
-    );
     expect(
-      (screen.getByLabelText("Sets") as HTMLInputElement).value,
-    ).toBe("5");
+      screen.queryByRole("region", { name: "For your injuries" }),
+    ).toBeNull();
+    await userEvent.click(
+      screen.getByRole("button", { name: /Pick exercises and spread them/ }),
+    );
+    expect(props.onBuild).toHaveBeenCalled();
+  });
+
+  it("still suggests rehab in a day's add form", async () => {
+    const props = setup();
+    const day3 = screen.getByRole("region", { name: "Day 3" });
+    await userEvent.click(
+      within(day3).getByRole("button", { name: "+ Add exercise" }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: /Spanish squat/ }),
+    );
     await userEvent.click(screen.getByRole("button", { name: /^Add to Day/ }));
     expect(props.onAdd).toHaveBeenCalledWith(
-      expect.any(Number),
-      expect.objectContaining({ name: "Spanish squat", sets: 5, reps: "45 sec hold" }),
+      2,
+      expect.objectContaining({
+        name: "Spanish squat",
+        sets: 5,
+        reps: "45 sec hold",
+      }),
     );
   });
 
@@ -148,7 +190,9 @@ describe("Editing a plan by hand", () => {
     };
     const props = setup({ plan: twoDays });
     await userEvent.click(screen.getByRole("button", { name: /^Row/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Superset with next" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Superset with next" }),
+    );
     expect(props.onReshape).toHaveBeenCalledWith(0, [
       expect.objectContaining({ name: "Row", superset: "A" }),
       expect.objectContaining({ name: "Curl", superset: "A" }),

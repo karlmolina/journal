@@ -16,6 +16,9 @@ import {
   withoutExercise,
   supersetWithNext,
   leaveSuperset,
+  spreadAcrossDays,
+  injuryCoverage,
+  sessionsFrom,
 } from "./planEditor";
 
 const lib = (
@@ -91,7 +94,9 @@ describe("recovery between days", () => {
       day("Leg press"),
       day("Chest-supported row"),
     ].map((s) => dayLoad(s, lookup));
-    expect(recoveryConflicts(loads)).toEqual([{ group: "quads", days: [0, 1] }]);
+    expect(recoveryConflicts(loads)).toEqual([
+      { group: "quads", days: [0, 1] },
+    ]);
   });
   it("doesn't flag a muscle only worked along the way", () => {
     // Bench works arms; the row's main group is back.
@@ -151,7 +156,12 @@ describe("suggestions", () => {
   });
   it("picks a day where the muscle gets a day off", () => {
     // Days 1 and 3 are next to the leg day.
-    const sessions = [day("Bench press"), day("Leg press"), day("Row"), day("Curl")];
+    const sessions = [
+      day("Bench press"),
+      day("Leg press"),
+      day("Row"),
+      day("Curl"),
+    ];
     expect([1, 3]).toContain(bestDay("Spanish squat", sessions, lookup));
   });
 });
@@ -178,7 +188,11 @@ describe("editing helpers", () => {
     ).toBe(7);
   });
   it("undoes a superset left with one exercise", () => {
-    const list = [ex("A", { superset: "A" }), ex("B", { superset: "A" }), ex("C")];
+    const list = [
+      ex("A", { superset: "A" }),
+      ex("B", { superset: "A" }),
+      ex("C"),
+    ];
     expect(withoutExercise(list, 0).map((e) => [e.name, e.superset])).toEqual([
       ["B", ""],
       ["C", undefined],
@@ -209,15 +223,100 @@ describe("supersets in the editor", () => {
   const letters = (list: PlannedExercise[]) =>
     list.map((e) => `${e.name}${e.superset ? `:${e.superset}` : ""}`);
   it("joins an exercise with the next, and grows a superset into a circuit", () => {
-    const list = [ex("A"), ex("B"), ex("C", { superset: "C" }), ex("D", { superset: "C" })];
-    expect(letters(supersetWithNext(list, 0))).toEqual(["A:A", "B:A", "C:B", "D:B"]);
-    expect(letters(supersetWithNext(list, 1))).toEqual(["A", "B:A", "C:A", "D:A"]);
+    const list = [
+      ex("A"),
+      ex("B"),
+      ex("C", { superset: "C" }),
+      ex("D", { superset: "C" }),
+    ];
+    expect(letters(supersetWithNext(list, 0))).toEqual([
+      "A:A",
+      "B:A",
+      "C:B",
+      "D:B",
+    ]);
+    expect(letters(supersetWithNext(list, 1))).toEqual([
+      "A",
+      "B:A",
+      "C:A",
+      "D:A",
+    ]);
   });
   it("leaves a superset, moving out of the middle of a circuit", () => {
-    const list = [ex("A", { superset: "A" }), ex("B", { superset: "A" }), ex("C", { superset: "A" }), ex("D")];
+    const list = [
+      ex("A", { superset: "A" }),
+      ex("B", { superset: "A" }),
+      ex("C", { superset: "A" }),
+      ex("D"),
+    ];
     const left = leaveSuperset(list, 1);
     expect(letters(left.exercises)).toEqual(["A:A", "C:A", "B", "D"]);
     expect(left.from).toEqual([0, 2, 1, 3]);
-    expect(letters(leaveSuperset(list.slice(0, 2), 0).exercises)).toEqual(["B", "A"]);
+    expect(letters(leaveSuperset(list.slice(0, 2), 0).exercises)).toEqual([
+      "B",
+      "A",
+    ]);
+  });
+});
+
+describe("spreading picked exercises over the days", () => {
+  const groupsOf = (days: string[][]) =>
+    days.map((d) => new Set(d.map((n) => trainedGroups(n, lookup)[0])));
+
+  it("evens out the days with no muscle two days in a row", () => {
+    const names = [
+      "Back squat",
+      "Leg press",
+      "Lunge",
+      "Bench press",
+      "Push-up",
+      "Pull-up",
+      "Chest-supported row",
+      "Deadlift",
+      "Side plank",
+      "Dead bug",
+      "Pallof press",
+      "Calf raise",
+    ];
+    const days = spreadAcrossDays(names, 4, lookup);
+    expect(days.flat().sort()).toEqual([...names].sort());
+    for (const d of days) expect(d.length).toBe(3);
+    const loads = days.map((d) => dayLoad(day(...d), lookup));
+    expect(recoveryConflicts(loads)).toEqual([]);
+    // Each muscle's exercises kept together where they fit.
+    expect(groupsOf(days).filter((g) => g.has("quads")).length).toBe(1);
+  });
+
+  it("keeps the picked order within a day", () => {
+    const days = spreadAcrossDays(["Back squat", "Leg press"], 1, lookup);
+    expect(days).toEqual([["Back squat", "Leg press"]]);
+  });
+
+  it("keeps sets and weight of exercises already in the plan", () => {
+    const [d] = sessionsFrom(
+      [["Back squat", "Spanish squat", "Mystery move"]],
+      [{ ...ex("back squat", { weight: 135, superset: "A" }) }],
+      lookup,
+    );
+    expect(d.exercises[0]).toMatchObject({ weight: 135, superset: "" });
+    expect(d.exercises[1]).toMatchObject({ sets: 5, reps: "45 sec hold" });
+    expect(d.exercises[2]).toMatchObject({ sets: 3, reps: "10" });
+    expect(d.day).toBe("Day 1");
+  });
+
+  it("counts the exercises that work each injury", () => {
+    const knee = {
+      id: "i1",
+      region: "knee",
+      side: "left",
+      name: null,
+      notes: null,
+      started_on: "2026-11-01",
+      healed_on: null,
+      injury_checkins: [],
+    } as unknown as Injury;
+    const [c] = injuryCoverage(["Spanish squat", "Side plank"], [knee], lookup);
+    expect(c.label).toBe("Left knee");
+    expect(c.exercises).toEqual(["Spanish squat"]);
   });
 });
