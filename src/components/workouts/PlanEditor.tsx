@@ -13,13 +13,10 @@ import {
 } from "../../functions/planProgress";
 import {
   backToBack,
-  bestDay,
   dayLoad,
   estimateMinutes,
   GROUP_ORDER,
   groupName,
-  injuryExercises,
-  asPlanned,
   leaveSuperset,
   supersetWithNext,
   recoveryConflicts,
@@ -33,21 +30,15 @@ import { cardClass } from "../styles";
 
 const accent =
   "text-primary dark:text-[color-mix(in_oklab,var(--color-primary),white_65%)]";
-const quiet =
-  "text-base-content/60 dark:text-base-content/80";
+const quiet = "text-base-content/60 dark:text-base-content/80";
 const smallButton =
   "btn btn-sm rounded-full font-bold bg-base-content/8 border-0 shadow-none";
 
-const days = (list: number[]) =>
-  list.map((d) => dayLabel(d)).join(" and ");
+const days = (list: number[]) => list.map((d) => dayLabel(d)).join(" and ");
 
 // Which muscle groups each day trains, as a grid of days, with two days in a
 // row on the same group marked: that muscle gets no day to recover.
-function RecoveryGrid({
-  loads,
-}: {
-  loads: Map<string, Load>[];
-}) {
+export function RecoveryGrid({ loads }: { loads: Map<string, Load>[] }) {
   const conflicts = recoveryConflicts(loads);
   const clash = (group: string, day: number) =>
     conflicts.some((c) => c.group === group && c.days.includes(day));
@@ -56,8 +47,8 @@ function RecoveryGrid({
     <section className={cardClass} aria-label="Muscle recovery">
       <h3 className="text-lg font-bold">Muscle recovery</h3>
       <p className={`text-sm font-medium ${quiet}`}>
-        Each muscle should get a day off before it's trained again. Days run
-        in order, and Day 1 follows the last.
+        Each muscle should get a day off before it's trained again. Days run in
+        order, and Day 1 follows the last.
       </p>
       {groups.length === 0 ? (
         <p className={`mt-2 text-sm font-semibold ${quiet}`}>
@@ -118,7 +109,9 @@ function RecoveryGrid({
           </tbody>
         </table>
       )}
-      <div className={`mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-semibold ${quiet}`}>
+      <div
+        className={`mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-semibold ${quiet}`}
+      >
         <span className="flex items-center gap-1">
           <span className="size-3 rounded-full bg-primary" /> Trained
         </span>
@@ -161,6 +154,7 @@ export default function PlanEditor({
   onMove,
   onMoveToDay,
   onReshape,
+  onBuild,
   onDone,
 }: {
   plan: WorkoutPlan;
@@ -185,6 +179,8 @@ export default function PlanEditor({
     exercises: PlannedExercise[],
     from?: number[],
   ) => void;
+  // Opens the builder: pick exercises, then spread them over the days.
+  onBuild: () => void;
   onDone: () => void;
 }) {
   const { sessions } = plan.plan;
@@ -202,10 +198,6 @@ export default function PlanEditor({
   const loads = useMemo(
     () => sessions.map((s) => dayLoad(s, lookup)),
     [sessions, lookup],
-  );
-  const healing = useMemo(
-    () => injuryExercises(injuries, library),
-    [injuries, library],
   );
   const dayOf = useMemo(() => {
     const map = new Map<string, number>();
@@ -268,82 +260,18 @@ export default function PlanEditor({
           </button>
         </div>
         <p className={`mt-1 text-sm font-medium ${quiet}`}>
-          Tap an exercise to change, move or remove it. Changes save right
-          away.
+          Tap an exercise to change, move or remove it. Changes save right away.
         </p>
+        <button
+          type="button"
+          className={`${smallButton} mt-2 ${accent}`}
+          onClick={onBuild}
+        >
+          Pick exercises and spread them over the days
+        </button>
       </section>
 
       <RecoveryGrid loads={loads} />
-
-      {healing.length > 0 && (
-        <section className={cardClass} aria-label="For your injuries">
-          <h3 className="text-lg font-bold">For your injuries</h3>
-          <div className="mt-1 flex flex-col gap-3">
-            {healing.map(({ injury, label, pain, exercises }) => (
-              <div key={injury.id}>
-                <p className="font-bold">
-                  {label}
-                  {injury.name && (
-                    <span className={`font-semibold ${quiet}`}>
-                      {" "}
-                      · {injury.name}
-                    </span>
-                  )}
-                  {pain !== null && (
-                    <span className={`font-semibold ${quiet}`}>
-                      {" "}
-                      · pain {pain}/10
-                    </span>
-                  )}
-                </p>
-                {exercises.length === 0 ? (
-                  <p className={`text-sm font-medium ${quiet}`}>
-                    No rehab exercises in the library for this yet.
-                  </p>
-                ) : (
-                  <ul className="mt-1 flex flex-col">
-                    {exercises.slice(0, 4).map((e) => {
-                      const day = dayOf.get(nameKey(e.name));
-                      const best = bestDay(e.name, sessions, lookup);
-                      return (
-                        <li
-                          key={e.id}
-                          className="flex items-center gap-2 py-1"
-                        >
-                          <div className="flex-1 min-w-0">
-                            <p className="font-semibold leading-snug">
-                              {e.name}
-                            </p>
-                            {e.dosage && (
-                              <p className={`text-xs font-semibold ${quiet}`}>
-                                {e.dosage}
-                              </p>
-                            )}
-                          </div>
-                          {day !== undefined ? (
-                            <span className={`text-sm font-bold ${quiet}`}>
-                              On {dayLabel(day)}
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              className={`${smallButton} ${accent}`}
-                              onClick={() => startAdding(best, asPlanned(e))}
-                              aria-label={`Add ${e.name} to ${dayLabel(best)}`}
-                            >
-                              + {dayLabel(best)}
-                            </button>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
 
       {sessions.map((s, i) => {
         const minutes = estimateMinutes(s.exercises, lookup);
@@ -377,7 +305,7 @@ export default function PlanEditor({
                           <Hint
                             text={
                               name && nameKey(name) !== nameKey(e.name)
-                                ? repeatHint(name, i) ?? recoveryHint(name, i)
+                                ? (repeatHint(name, i) ?? recoveryHint(name, i))
                                 : null
                             }
                           />
@@ -415,7 +343,10 @@ export default function PlanEditor({
                         <Hint text={warn} />
                         <Hint text={repeat} />
                       </div>
-                      <span className={`self-center text-lg ${quiet}`} aria-hidden>
+                      <span
+                        className={`self-center text-lg ${quiet}`}
+                        aria-hidden
+                      >
                         {open === key ? "▴" : "▾"}
                       </span>
                     </button>
@@ -576,7 +507,11 @@ export default function PlanEditor({
                   }
                   nameHint={(name) => (
                     <Hint
-                      text={name ? repeatHint(name, i) ?? recoveryHint(name, i) : null}
+                      text={
+                        name
+                          ? (repeatHint(name, i) ?? recoveryHint(name, i))
+                          : null
+                      }
                     />
                   )}
                   onAdd={async (exercise) => {
@@ -647,11 +582,7 @@ function Suggestions({
             </span>
             <span
               className={`block text-xs font-semibold ${
-                picked === s.name
-                  ? "opacity-80"
-                  : s.for_injury
-                    ? accent
-                    : quiet
+                picked === s.name ? "opacity-80" : s.for_injury ? accent : quiet
               }`}
             >
               {s.reason}

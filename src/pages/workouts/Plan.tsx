@@ -4,6 +4,7 @@ import ErrorBanner from "../../components/ErrorBanner";
 import { PlanForm, ReviseForm } from "../../components/workouts/PlanForms";
 import PlanView from "../../components/workouts/PlanView";
 import PlanEditor from "../../components/workouts/PlanEditor";
+import PlanBuilder, { MAX_DAYS } from "../../components/workouts/PlanBuilder";
 import useDraft from "../../hooks/useDraft";
 import { queueDelete } from "../../functions/undoDelete";
 import { nameKey } from "../../functions/exerciseName";
@@ -16,6 +17,7 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import useWorkoutPlans, {
   type PlannedExercise,
+  type PlannedSession,
   type PlanRequest,
   type WorkoutPlan,
 } from "../../hooks/useWorkoutPlans";
@@ -60,6 +62,12 @@ export default function Plan() {
   // The plan open in the editor.
   const [editingId, setEditingId] = useDraft<string | null>(
     "plan-editor",
+    "plan",
+    null,
+  );
+  // The plan being rebuilt from picked exercises, or "new" for a new one.
+  const [buildingId, setBuildingId] = useDraft<string | null>(
+    "plan-builder",
     "plan",
     null,
   );
@@ -133,11 +141,7 @@ export default function Plan() {
     to: (i: number) => number,
   ) => {
     const w = latestActive.current;
-    if (
-      w?.plan_id === plan.id &&
-      w.plan_session === session &&
-      w.plan_changes
-    )
+    if (w?.plan_id === plan.id && w.plan_session === session && w.plan_changes)
       setPlanChanges(remapWithout(w.plan_changes, to));
   };
 
@@ -230,7 +234,14 @@ export default function Plan() {
   const selected = plans.find((p) => p.id === selectedId) ?? plans[0];
   const older = plans.filter((p) => p !== selected);
   const showForm = planning || (!loading && plans.length === 0);
-  const editing = !showForm && selected && editingId === selected.id;
+  const building =
+    buildingId === "new"
+      ? "new"
+      : buildingId && selected && buildingId === selected.id
+        ? selected
+        : null;
+  const editing =
+    !showForm && !building && selected && editingId === selected.id;
 
   const prompt = (
     request: PlanRequest,
@@ -270,11 +281,78 @@ export default function Plan() {
     return false;
   };
 
+  // Picked exercises spread over the days, saved as a new plan, or as a new
+  // version of the one rebuilt so past workouts keep theirs.
+  const handleBuild = async (sessions: PlannedSession[]) => {
+    for (const s of sessions)
+      for (const e of s.exercises)
+        if (!byLowerName.get(nameKey(e.name))) ensureExercise(e.name, false);
+    const days = Math.min(Math.max(sessions.length, 1), MAX_DAYS);
+    const ok =
+      building && building !== "new"
+        ? await importPlan(
+            { ...building.plan, sessions },
+            requestFor(building),
+            { from: building, instruction: "Rebuilt from picked exercises" },
+          )
+        : await importPlan(
+            {
+              title: "My plan",
+              summary: "",
+              safety_notes: [],
+              sessions,
+            },
+            { ...formInitial, days_per_week: days },
+          );
+    if (ok) {
+      setSelectedId(null);
+      setBuildingId(null);
+      setEditingId(null);
+      setPlanning(false);
+    }
+    return ok;
+  };
+
   return (
     <div className="flex flex-col gap-3 pb-6">
       {error && <ErrorBanner message={error} onDismiss={dismissError} />}
 
-      {showForm ? (
+      {building && (
+        <PlanBuilder
+          key={building === "new" ? "new" : building.id}
+          scope={`plan-build:${building === "new" ? "new" : building.id}`}
+          heading={building === "new" ? "New plan" : building.plan.title}
+          initialNames={
+            building === "new"
+              ? []
+              : [
+                  ...new Map(
+                    building.plan.sessions
+                      .flatMap((s) => s.exercises)
+                      .map((e) => [nameKey(e.name), e.name]),
+                  ).values(),
+                ]
+          }
+          initialDays={
+            building === "new"
+              ? formInitial.days_per_week
+              : building.plan.sessions.length
+          }
+          current={
+            building === "new"
+              ? []
+              : building.plan.sessions.flatMap((s) => s.exercises)
+          }
+          library={exercises}
+          injuries={injuries}
+          lookup={lookup}
+          suggestions={suggestions}
+          onSave={handleBuild}
+          onCancel={() => setBuildingId(null)}
+        />
+      )}
+
+      {building ? null : showForm ? (
         <PlanForm
           key={preferences ? "saved" : "default"}
           initial={formInitial}
@@ -293,6 +371,15 @@ export default function Plan() {
           Make a new plan
         </button>
       )}
+      {!building && !editing && (
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm rounded-full font-bold self-center -mt-1"
+          onClick={() => setBuildingId("new")}
+        >
+          Or build one by picking exercises
+        </button>
+      )}
 
       {loading && plans.length === 0 && (
         <div className="flex justify-center py-4 text-base-content/40 dark:text-base-content/70">
@@ -300,7 +387,7 @@ export default function Plan() {
         </div>
       )}
 
-      {active && !showForm && (
+      {active && !showForm && !building && (
         <button
           type="button"
           className="rounded-2xl bg-primary/12 px-4 py-3 text-sm font-bold text-left cursor-pointer"
@@ -339,11 +426,12 @@ export default function Plan() {
               "Couldn't change the superset.",
             );
           }}
+          onBuild={() => setBuildingId(selected.id)}
           onDone={() => setEditingId(null)}
         />
       )}
 
-      {selected && !showForm && !editing && (
+      {selected && !showForm && !editing && !building && (
         <>
           <PlanView
             onEdit={() => setEditingId(selected.id)}
@@ -394,7 +482,7 @@ export default function Plan() {
         </>
       )}
 
-      {older.length > 0 && !showForm && !editing && (
+      {older.length > 0 && !showForm && !editing && !building && (
         <>
           <h2 className="mt-3 ml-1 text-sm font-bold tracking-wide text-base-content/60 dark:text-base-content/80">
             Earlier plans
