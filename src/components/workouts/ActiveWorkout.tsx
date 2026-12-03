@@ -26,6 +26,7 @@ import {
   currentExerciseIndex,
   describeTarget,
   endExercise,
+  removeFromWorkout,
   FIRST_SIDE,
   moveInRuns,
   moveItem,
@@ -40,6 +41,7 @@ import {
   MAX_ROUNDS,
 } from "../../functions/planProgress";
 import { WEIGHT_UNIT } from "../../functions/workoutSets";
+import { queueDelete } from "../../functions/undoDelete";
 import {
   countSets,
   joinSupersets,
@@ -250,6 +252,9 @@ export default function ActiveWorkout({
     supersetOf(name, supersets)?.filter((n) => !sameName(n, name));
 
   // The exercise picked before the last set, to go back to with it.
+  // This workout's changes as they are now, for an undo a while later.
+  const latestChanges = useRef(workout.plan_changes);
+  latestChanges.current = workout.plan_changes;
   const pickedBefore = useRef<number | null>(null);
   const handleSave = (set: SetInput) => {
     pickedBefore.current = picked;
@@ -698,6 +703,29 @@ export default function ActiveWorkout({
               e.sides_changed ? !e.unilateral : !!e.unilateral,
             ),
           )
+        }
+        // Only before any of its sets: after that, End early.
+        onRemove={
+          logged.length === 0 && !(setBusy && current)
+            ? () => {
+                onPlanChange(
+                  removeFromWorkout(workout.plan_changes, e.index, true),
+                );
+                if (picked !== null && picked >= i)
+                  setPicked(picked === i ? null : picked - 1);
+                queueDelete({
+                  message: `${e.name} removed`,
+                  rows: [],
+                  // Already saved; undo puts it back.
+                  commit: () => Promise.resolve({ error: null }),
+                  undo: () =>
+                    onPlanChange(
+                      removeFromWorkout(latestChanges.current, e.index, false),
+                    ),
+                  onError: () => {},
+                });
+              }
+            : undefined
         }
         onEnd={(ended) => {
           onPlanChange(endExercise(workout.plan_changes, e.index, ended));
@@ -1155,7 +1183,9 @@ export default function ActiveWorkout({
             </button>
           ) : adding ? (
             addRun === -1 && addForm
-          ) : shownIndex === null && exercises.length > 0 && !planned.free ? null : (
+          ) : shownIndex === null &&
+            exercises.length > 0 &&
+            !planned.free ? null : (
             addButton
           )}
           {shownIndex === null && planned.free && (

@@ -35,6 +35,9 @@ export type Phase =
       // Set when the start was pushed back for a countdown (straight on
       // from the set before), so a plain Start never shows one.
       countdown?: boolean;
+      // Paused at this time: the clock stands still until resumed, when
+      // `startedAt` moves on by however long it was paused.
+      pausedAt?: number;
       side?: Side | null;
       // The rest before this set, and the rest itself to carry on with if
       // the set is thrown away.
