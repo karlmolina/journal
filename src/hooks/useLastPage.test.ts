@@ -1,0 +1,27 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  LAST_OPEN_DAY_KEY,
+  LAST_PAGE_KEY,
+  appDay,
+  openingPage,
+} from "./useLastPage";
+
+describe("opening page", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("goes to sleep the first time each day, then the last page", () => {
+    localStorage.setItem(LAST_PAGE_KEY, "/workouts/plan");
+    const morning = new Date(2026, 11, 4, 8, 0);
+    expect(openingPage(morning)).toBe("/sleep");
+    expect(openingPage(new Date(2026, 11, 4, 12, 0))).toBe("/workouts/plan");
+    expect(openingPage(new Date(2026, 11, 5, 7, 0))).toBe("/sleep");
+  });
+
+  it("counts the hours after midnight as the evening before", () => {
+    expect(appDay(new Date(2026, 11, 5, 1, 30))).toBe("2026-12-04");
+    expect(appDay(new Date(2026, 11, 5, 4, 0))).toBe("2026-12-05");
+    localStorage.setItem(LAST_OPEN_DAY_KEY, "2026-12-04");
+    localStorage.setItem(LAST_PAGE_KEY, "/journal");
+    expect(openingPage(new Date(2026, 11, 5, 1, 30))).toBe("/journal");
+  });
+});

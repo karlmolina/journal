@@ -157,11 +157,17 @@ export function PlanForm({
   );
 }
 
+// With no instruction, the plan's notes say what to change.
+const FROM_NOTES = "Change it based on my notes on it.";
+
 export function ReviseForm({
+  hasNotes = false,
   saving,
   buildPrompt,
   onImport,
 }: {
+  // The plan has your notes on it, which the prompt includes.
+  hasNotes?: boolean;
   saving: boolean;
   buildPrompt: (instruction: string) => string;
   onImport: (
@@ -176,8 +182,9 @@ export function ReviseForm({
       <div>
         <h2 className="font-bold">Change this plan</h2>
         <p className="text-sm font-medium text-base-content/55 dark:text-base-content/75">
-          Say what to change. The prompt includes this plan, so the chatbot
-          keeps the rest, and your current version stays under earlier plans.
+          Say what to change. The prompt includes this plan and your notes on
+          it, so the chatbot keeps the rest, and your current version stays
+          under earlier plans.
         </p>
       </div>
       <textarea
@@ -190,8 +197,8 @@ export function ReviseForm({
       />
       <Step n={1}>Copy the prompt into a chatbot</Step>
       <CopyPrompt
-        disabled={!instruction.trim()}
-        getPrompt={() => buildPrompt(instruction.trim())}
+        disabled={!instruction.trim() && !hasNotes}
+        getPrompt={() => buildPrompt(instruction.trim() || FROM_NOTES)}
       />
       <Step n={2}>Paste its reply</Step>
       <PasteReply
@@ -202,7 +209,8 @@ export function ReviseForm({
         onImport={async (plan) => {
           const ok = await onImport(
             plan,
-            instruction.trim() || "Changed in a chatbot",
+            instruction.trim() ||
+              (hasNotes ? "Changed from my notes" : "Changed in a chatbot"),
           );
           if (ok) setInstruction("");
           return ok;
