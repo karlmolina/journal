@@ -5,6 +5,7 @@ import { PlanForm, ReviseForm } from "../../components/workouts/PlanForms";
 import PlanView from "../../components/workouts/PlanView";
 import PlanEditor from "../../components/workouts/PlanEditor";
 import PlanBuilder, { MAX_DAYS } from "../../components/workouts/PlanBuilder";
+import PlanNotes from "../../components/workouts/PlanNotes";
 import useDraft from "../../hooks/useDraft";
 import { queueDelete } from "../../functions/undoDelete";
 import { nameKey } from "../../functions/exerciseName";
@@ -50,6 +51,7 @@ export default function Plan() {
     addExercise,
     saveSession,
     saveSessions,
+    saveNotes,
     removePlan,
   } = useWorkoutPlans(user?.id);
   const { active, history, start, setPlanChanges } = useWorkouts(user?.id);
@@ -229,6 +231,44 @@ export default function Plan() {
       { [session]: withoutExercise(from, index), [to]: [...target, exercise] },
       `Couldn't move ${exercise.name}.`,
     );
+  };
+
+  const handleAddNote = (plan: WorkoutPlan, text: string) => {
+    const now = latestPlans.current.find((p) => p.id === plan.id) ?? plan;
+    return saveNotes(
+      now,
+      [...(now.plan.notes ?? []), { text, at: new Date().toISOString() }],
+      "Couldn't save that note.",
+    );
+  };
+
+  const handleRemoveNote = (plan: WorkoutPlan, index: number) => {
+    const before = plan.plan.notes ?? [];
+    const removed = before[index];
+    if (!removed) return;
+    saveNotes(
+      plan,
+      before.filter((_, i) => i !== index),
+      "Couldn't delete that note.",
+    );
+    queueDelete({
+      message: "Note deleted",
+      rows: [],
+      // Already saved; undo puts it back.
+      commit: () => Promise.resolve({ error: null }),
+      undo: () => {
+        const now = latestPlans.current.find((p) => p.id === plan.id);
+        if (!now) return;
+        const current = now.plan.notes ?? [];
+        const at = Math.min(index, current.length);
+        saveNotes(
+          now,
+          [...current.slice(0, at), removed, ...current.slice(at)],
+          "Couldn't put that note back.",
+        );
+      },
+      onError: () => {},
+    });
   };
 
   const selected = plans.find((p) => p.id === selectedId) ?? plans[0];
@@ -464,8 +504,16 @@ export default function Plan() {
               navigate("/workouts");
             }}
           />
+          <PlanNotes
+            key={`notes:${selected.id}`}
+            planId={selected.id}
+            notes={selected.plan.notes ?? []}
+            onAdd={(text) => handleAddNote(selected, text)}
+            onRemove={(index) => handleRemoveNote(selected, index)}
+          />
           <ReviseForm
             key={selected.id}
+            hasNotes={(selected.plan.notes ?? []).length > 0}
             saving={saving}
             buildPrompt={(instruction) =>
               prompt(requestFor(selected), selected, instruction)

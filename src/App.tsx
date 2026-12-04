@@ -1,18 +1,21 @@
 // src/App.tsx
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
-import { readLastPage } from "./hooks/useLastPage";
+import { openingPage } from "./hooks/useLastPage";
 
 export default function App() {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
+  // Worked out once, since asking marks today as opened.
+  const opening = useRef<string | null | undefined>(undefined);
 
   useEffect(() => {
-    if (!loading)
-      navigate(user ? (readLastPage() ?? "/journal") : "/signin", {
-        replace: true,
-      });
+    if (loading) return;
+    if (user && opening.current === undefined) opening.current = openingPage();
+    navigate(user ? (opening.current ?? "/journal") : "/signin", {
+      replace: true,
+    });
   }, [user, loading, navigate]);
 
   return (

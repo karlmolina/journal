@@ -170,7 +170,17 @@ export function buildPlanPrompt({
     FORMAT,
     `About me:\n${about}`,
     ...(currentPlan && instruction
-      ? [`${REVISING}\n\n${planToText(currentPlan)}`, `Change: ${instruction}`]
+      ? [
+          `${REVISING}\n\n${planToText(currentPlan)}`,
+          ...(currentPlan.notes?.length
+            ? [
+                `My notes on this plan (what I like and don't):\n${currentPlan.notes
+                  .map((n) => `- ${n.text.replace(/\s+/g, " ").trim()}`)
+                  .join("\n")}`,
+              ]
+            : []),
+          `Change: ${instruction}`,
+        ]
       : ["Write my weekly plan."]),
   ].join("\n\n");
 }

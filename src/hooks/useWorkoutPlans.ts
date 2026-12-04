@@ -30,6 +30,14 @@ export interface PlannedSession {
   exercises: PlannedExercise[];
 }
 
+// Something you think about the plan, like what you like or don't, kept for
+// the next time it's changed.
+export interface PlanNote {
+  text: string;
+  // When it was written, ISO.
+  at: string;
+}
+
 export interface WorkoutPlan {
   id: string;
   goals: string;
@@ -41,6 +49,8 @@ export interface WorkoutPlan {
     summary: string;
     sessions: PlannedSession[];
     safety_notes: string[];
+    // Your own notes on it; plans written before notes don't have them.
+    notes?: PlanNote[];
   };
   // Set when an earlier plan was rewritten on request.
   revised_from: string | null;
@@ -137,23 +147,10 @@ export default function useWorkoutPlans(userId?: string) {
     [],
   );
 
-  // Saves plan days' exercises (by day index) in the plan itself, so every
-  // later workout of those days has them.
-  const saveSessions = useCallback(
-    async (
-      plan: WorkoutPlan,
-      days: Record<number, PlannedExercise[]>,
-      failure: string,
-    ) => {
-      const updated: WorkoutPlan = {
-        ...plan,
-        plan: {
-          ...plan.plan,
-          sessions: plan.plan.sessions.map((s, i) =>
-            days[i] ? { ...s, exercises: days[i] } : s,
-          ),
-        },
-      };
+  // Saves a change to the plan in place, not as a new version.
+  const savePlan = useCallback(
+    async (plan: WorkoutPlan, body: WorkoutPlan["plan"], failure: string) => {
+      const updated: WorkoutPlan = { ...plan, plan: body };
       const put = (p: WorkoutPlan) =>
         setPlans((prev) => prev.map((q) => (q.id === p.id ? p : q)));
       put(updated);
@@ -173,6 +170,33 @@ export default function useWorkoutPlans(userId?: string) {
       return true;
     },
     [],
+  );
+
+  // Saves plan days' exercises (by day index) in the plan itself, so every
+  // later workout of those days has them.
+  const saveSessions = useCallback(
+    (
+      plan: WorkoutPlan,
+      days: Record<number, PlannedExercise[]>,
+      failure: string,
+    ) =>
+      savePlan(
+        plan,
+        {
+          ...plan.plan,
+          sessions: plan.plan.sessions.map((s, i) =>
+            days[i] ? { ...s, exercises: days[i] } : s,
+          ),
+        },
+        failure,
+      ),
+    [savePlan],
+  );
+
+  const saveNotes = useCallback(
+    (plan: WorkoutPlan, notes: PlanNote[], failure: string) =>
+      savePlan(plan, { ...plan.plan, notes }, failure),
+    [savePlan],
   );
 
   const saveSession = useCallback(
@@ -230,6 +254,7 @@ export default function useWorkoutPlans(userId?: string) {
     addExercise,
     saveSession,
     saveSessions,
+    saveNotes,
     removePlan,
   };
 }
