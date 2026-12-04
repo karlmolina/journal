@@ -24,6 +24,12 @@ function lineage(plan: WorkoutPlan, plans: WorkoutPlan[]) {
   return ids;
 }
 
+// Your exercises for outside the gym, kept apart from the weekly plan.
+export const isHomePlan = (plan: WorkoutPlan) => plan.plan.kind === "home";
+
+// What a workout of the home exercises is called, like "Every home workout".
+export const HOME_DAY = "home workout";
+
 // Plan sessions are numbered days done in order, not weekdays. Older plans
 // named them "Mon", "Wed"..., so the label always comes from the position.
 export const dayLabel = (index: number) => `Day ${index + 1}`;

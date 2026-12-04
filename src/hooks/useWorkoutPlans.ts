@@ -51,6 +51,9 @@ export interface WorkoutPlan {
     safety_notes: string[];
     // Your own notes on it; plans written before notes don't have them.
     notes?: PlanNote[];
+    // "home": your exercises for outside the gym, one day kept apart from
+    // the weekly plan. Missing for the weekly plan.
+    kind?: "home";
   };
   // Set when an earlier plan was rewritten on request.
   revised_from: string | null;
@@ -90,21 +93,33 @@ export default function useWorkoutPlans(userId?: string) {
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
-    supabase
-      .from("workout_plans")
-      .select(SELECT)
-      .order("created_at", { ascending: false })
-      .limit(10)
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        setLoading(false);
-        if (error) {
-          reportError(error, "useWorkoutPlans");
-          setError("Couldn't load your plans.");
-          return;
-        }
-        setPlans((data as WorkoutPlan[]).filter(notDeleted("workout_plans")));
-      });
+    Promise.all([
+      supabase
+        .from("workout_plans")
+        .select(SELECT)
+        .order("created_at", { ascending: false })
+        .limit(10),
+      // The home exercises, however many weekly plans came after them.
+      supabase
+        .from("workout_plans")
+        .select(SELECT)
+        .eq("plan->>kind", "home")
+        .order("created_at", { ascending: false })
+        .limit(1),
+    ]).then(([latest, home]) => {
+      if (cancelled) return;
+      setLoading(false);
+      const error = latest.error ?? home.error;
+      if (error) {
+        reportError(error, "useWorkoutPlans");
+        setError("Couldn't load your plans.");
+        return;
+      }
+      const rows = [...(latest.data as WorkoutPlan[])];
+      for (const h of home.data as WorkoutPlan[])
+        if (!rows.some((p) => p.id === h.id)) rows.push(h);
+      setPlans(rows.filter(notDeleted("workout_plans")));
+    });
     return () => {
       cancelled = true;
     };
