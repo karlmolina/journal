@@ -31,6 +31,8 @@ import {
   applyPlanChanges,
   followPlanEdit,
   grewFrom,
+  HOME_DAY,
+  isHomePlan,
   placeAfter,
   dayLabel,
   describeTarget,
@@ -242,7 +244,11 @@ export default function Session() {
   );
   const choices = useMemo(() => activityChoices(history), [history]);
   const editedActivity = history.find((w) => w.id === activityForm);
-  const latestPlan = plans.find((p) => p.plan.sessions.length > 0);
+  const latestPlan = plans.find(
+    (p) => !isHomePlan(p) && p.plan.sessions.length > 0,
+  );
+  const homePlan = plans.find(isHomePlan);
+  const homeCount = homePlan?.plan.sessions[0]?.exercises.length ?? 0;
   // Set by the library's "Log this exercise" button.
   const initialExercise: string | undefined = useLocation().state?.exercise;
 
@@ -296,9 +302,10 @@ export default function Session() {
     if (plan && session)
       return {
         planTitle: plan.plan.title,
+        home: isHomePlan(plan),
         session: {
           ...session,
-          day: dayLabel(active!.plan_session!),
+          day: isHomePlan(plan) ? HOME_DAY : dayLabel(active!.plan_session!),
           exercises: withChanges(session.exercises),
         },
       };
@@ -391,6 +398,8 @@ export default function Session() {
       const session = plans.find((p) => p.id === w.plan_id)?.plan.sessions[
         w.plan_session
       ];
+      const plan = plans.find((p) => p.id === w.plan_id);
+      if (plan && isHomePlan(plan)) return "At home";
       const day = dayLabel(w.plan_session);
       return session ? `${day} · ${session.focus}` : day;
     },
@@ -523,6 +532,30 @@ export default function Session() {
               >
                 Or have AI plan your week
               </Link>
+            </section>
+          )}
+
+          {homePlan && homeCount > 0 && (
+            <section
+              className="mt-3 rounded-2xl bg-base-content/5 dark:bg-base-content/9 px-4 py-3 flex items-center gap-3"
+              aria-label="At home"
+            >
+              <Link to="/workouts/plan" className="flex-1 min-w-0">
+                <p className="font-bold">At home</p>
+                <p className="text-sm font-medium text-base-content/60 dark:text-base-content/80 truncate">
+                  {homeCount} {homeCount === 1 ? "exercise" : "exercises"} ·{" "}
+                  {homePlan.plan.sessions[0].exercises
+                    .map((e) => e.name)
+                    .join(", ")}
+                </p>
+              </Link>
+              <button
+                type="button"
+                className="btn btn-sm rounded-full font-bold bg-base-content/8 border-0 shadow-none shrink-0"
+                onClick={() => start({ plan_id: homePlan.id, plan_session: 0 })}
+              >
+                Start at home
+              </button>
             </section>
           )}
 

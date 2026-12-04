@@ -88,6 +88,8 @@ export interface PlannedWorkout {
   planTitle: string;
   // An empty workout following the exercises added to it, with no plan.
   free?: boolean;
+  // Your home exercises, not a day of the weekly plan.
+  home?: boolean;
   // The plan's session with this workout's swaps and early ends applied.
   session: Omit<PlannedSession, "exercises"> & { exercises: SessionExercise[] };
 }
@@ -1156,7 +1158,9 @@ export default function ActiveWorkout({
             <div className="flex-1 min-w-0">
               {!planned.free && (
                 <p className="text-xs font-semibold tracking-wide text-base-content/55 dark:text-base-content/75">
-                  {planned.planTitle} · {planned.session.day}
+                  {planned.home
+                    ? "Home exercises"
+                    : `${planned.planTitle} · ${planned.session.day}`}
                 </p>
               )}
               <h2 className="font-bold">{planned.session.focus}</h2>

@@ -6,6 +6,7 @@ import PlanView from "../../components/workouts/PlanView";
 import PlanEditor from "../../components/workouts/PlanEditor";
 import PlanBuilder, { MAX_DAYS } from "../../components/workouts/PlanBuilder";
 import PlanNotes from "../../components/workouts/PlanNotes";
+import HomeExercises from "../../components/workouts/HomeExercises";
 import useDraft from "../../hooks/useDraft";
 import { queueDelete } from "../../functions/undoDelete";
 import { nameKey } from "../../functions/exerciseName";
@@ -31,6 +32,7 @@ import usePlanPreferences, {
 import { buildPlanPrompt } from "../../functions/planPrompt";
 import {
   grewFrom,
+  isHomePlan,
   moveExercise,
   movedTo,
   nextSessionIndex,
@@ -271,9 +273,37 @@ export default function Plan() {
     });
   };
 
-  const selected = plans.find((p) => p.id === selectedId) ?? plans[0];
-  const older = plans.filter((p) => p !== selected);
-  const showForm = planning || (!loading && plans.length === 0);
+  // The home exercises are their own list, apart from the weekly plans.
+  const homePlan = plans.find(isHomePlan);
+  const weekly = plans.filter((p) => !isHomePlan(p));
+
+  // The first home exercise starts the list.
+  const handleAddHome = async (exercise: PlannedExercise) => {
+    if (homePlan) return handleAddExercise(homePlan, 0, exercise);
+    const found = byLowerName.get(nameKey(exercise.name));
+    if (!found) ensureExercise(exercise.name, false);
+    return importPlan(
+      {
+        title: "At home",
+        summary: "",
+        safety_notes: [],
+        kind: "home",
+        sessions: [
+          {
+            day: "Home",
+            focus: "At home",
+            duration_minutes: 0,
+            exercises: [{ ...exercise, name: found?.name ?? exercise.name }],
+          },
+        ],
+      },
+      { ...formInitial, days_per_week: 1, equipment: "Bodyweight, bands" },
+    );
+  };
+
+  const selected = weekly.find((p) => p.id === selectedId) ?? weekly[0];
+  const older = weekly.filter((p) => p !== selected);
+  const showForm = planning || (!loading && weekly.length === 0);
   const building =
     buildingId === "new"
       ? "new"
@@ -307,7 +337,7 @@ export default function Plan() {
 
   // The latest plan's settings stand in until saved preferences load.
   const formInitial: PlanRequest =
-    preferences ?? (plans[0] ? requestFor(plans[0]) : DEFAULT_PREFERENCES);
+    preferences ?? (weekly[0] ? requestFor(weekly[0]) : DEFAULT_PREFERENCES);
 
   const handleImport = async (
     plan: WorkoutPlan["plan"],
@@ -400,7 +430,7 @@ export default function Plan() {
           buildPrompt={(request) => prompt(request)}
           onSavePreferences={savePreferences}
           onImport={handleImport}
-          onCancel={plans.length > 0 ? () => setPlanning(false) : undefined}
+          onCancel={weekly.length > 0 ? () => setPlanning(false) : undefined}
         />
       ) : (
         <button
@@ -528,6 +558,21 @@ export default function Plan() {
             }}
           />
         </>
+      )}
+
+      {!editing && !building && (
+        <HomeExercises
+          plan={homePlan}
+          inProgress={active !== null}
+          suggestions={suggestions}
+          onAdd={handleAddHome}
+          onRemove={(index) => homePlan && handleRemove(homePlan, 0, index)}
+          onStart={async () => {
+            if (!homePlan) return;
+            await start({ plan_id: homePlan.id, plan_session: 0 });
+            navigate("/workouts");
+          }}
+        />
       )}
 
       {older.length > 0 && !showForm && !editing && !building && (
