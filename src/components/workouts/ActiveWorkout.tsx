@@ -68,7 +68,6 @@ import { DragSortList, Grip } from "../DragSort";
 import type { DragSort } from "../../hooks/useDragSort";
 import AddPlanExercise from "./AddPlanExercise";
 import StepActions, { type Step } from "./StepActions";
-import { primaryClass } from "./RestStartButton";
 import SupersetLink from "./SupersetLink";
 import FloatingBar from "./FloatingBar";
 import WorkoutClockDialog from "./WorkoutClockDialog";
@@ -401,6 +400,19 @@ export default function ActiveWorkout({
     minute: "2-digit",
   });
 
+  // An exercise whose Options drawer opens once its card is the current
+  // one: tapped in the card off the list, it joins the list first.
+  const [optionsFor, setOptionsFor] = useState<string | null>(null);
+  const openOptions = (name: string) => {
+    setOptionsFor(name);
+    void another(name).then((ok) => {
+      if (!ok) setOptionsFor(null);
+    });
+  };
+  // The card off the list names an exercise, so it can make way for a new
+  // one.
+  const [timerNamed, setTimerNamed] = useState(false);
+
   // In a plan the rest shows in the exercise's card, under its title and
   // sets; otherwise it heads the timer.
   const timer = (
@@ -448,6 +460,10 @@ export default function ActiveWorkout({
       // A plan's exercise cards swap from their Options drawer instead.
       hideChange={inPlan}
       headerTitle={headerTitle}
+      // Off the list, its title moves it into the list and opens the same
+      // options as a listed exercise.
+      onOptions={inPlan ? undefined : openOptions}
+      onNamedChange={inPlan ? undefined : setTimerNamed}
       controlRef={timerControl}
     />
   );
@@ -626,6 +642,10 @@ export default function ActiveWorkout({
         sets={logged}
         exerciseNotes={exerciseNotes}
         regions={lookup(e.name)?.body_regions}
+        startOpen={
+          current && !!optionsFor && sameName(optionsFor, e.name)
+        }
+        onOpened={() => setOptionsFor(null)}
         complete={complete}
         suggestions={suggestions}
         // Mid-set, the set going stops without being saved.
@@ -1090,7 +1110,7 @@ export default function ActiveWorkout({
           ),
         );
       setPicked(i);
-      return;
+      return true;
     }
     const last = setsOf(name).at(-1);
     const ok = await onAddExercise(
@@ -1105,6 +1125,7 @@ export default function ActiveWorkout({
       false,
     );
     if (ok) setPickName(name);
+    return ok;
   };
   const anotherButton = (name: string) =>
     planned?.free &&
@@ -1115,6 +1136,19 @@ export default function ActiveWorkout({
         onClick={() => another(name)}
       >
         Start a set
+      </button>
+    );
+
+  // Under the card off the list once it names an exercise: clears it for
+  // another one (its title opens the options to change this one).
+  const newExerciseButton = timerNamed &&
+    (timerPhase === "ready" || timerPhase === "resting") && (
+      <button
+        type="button"
+        className="btn btn-ghost btn-sm rounded-full font-bold text-primary dark:text-[color-mix(in_oklab,var(--color-primary),white_65%)] self-center"
+        onClick={() => timerControl.current?.newExercise()}
+      >
+        + New exercise
       </button>
     );
 
@@ -1200,24 +1234,11 @@ export default function ActiveWorkout({
               >
                 {timer(undefined, fixing && fixingEditor(fixing, true))}
               </section>
+              {newExerciseButton}
             </>
           )}
           {shownIndex === null && !planned.free && (
             <>
-              {exercises.length > 0 && (
-                <div className="flex flex-col items-center pt-4">
-                  <p className="text-sm font-bold text-center text-base-content/70 dark:text-base-content/85">
-                    Every planned set is done. Nice work.
-                  </p>
-                  <button
-                    type="button"
-                    className={`${primaryClass} mt-5`}
-                    onClick={() => setFinishing(true)}
-                  >
-                    Finish workout
-                  </button>
-                </div>
-              )}
               {exercises.length > 0 && !showEmpty && (
                 <button
                   type="button"
@@ -1228,12 +1249,15 @@ export default function ActiveWorkout({
                 </button>
               )}
               {showEmpty && (
-                <section
-                  ref={currentCard}
-                  className={`${resting ? restCardClass : cardClass} scroll-mt-4`}
-                >
-                  {timer(undefined, fixing && fixingEditor(fixing, true))}
-                </section>
+                <>
+                  <section
+                    ref={currentCard}
+                    className={`${resting ? restCardClass : cardClass} scroll-mt-4`}
+                  >
+                    {timer(undefined, fixing && fixingEditor(fixing, true))}
+                  </section>
+                  {newExerciseButton}
+                </>
               )}
             </>
           )}

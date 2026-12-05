@@ -83,4 +83,31 @@ describe("drag to adjust", () => {
     expect(screen.getByRole("textbox", { name: "Reps" })).toHaveValue("10");
     expect(screen.queryByText("Reps")).toBeNull();
   });
+
+  it("leaves the finger to the page for 500ms after it scrolls", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    try {
+      render(<Field />);
+      const box = screen.getByTestId("box");
+      const reps = () =>
+        (screen.getByRole("textbox", { name: "Reps" }) as HTMLInputElement)
+          .value;
+      fireEvent.scroll(window);
+      expect(
+        document.documentElement.classList.contains("just-scrolled"),
+      ).toBe(true);
+      dragDown(box, 200);
+      pointer(box, "pointerup", 300);
+      expect(reps()).toBe("10");
+
+      vi.advanceTimersByTime(500);
+      expect(
+        document.documentElement.classList.contains("just-scrolled"),
+      ).toBe(false);
+      dragDown(box, 200);
+      expect(Number(reps())).toBeGreaterThan(10);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -107,6 +107,12 @@ interface SetTimerProps {
   hideChange?: boolean;
   // Level with the exercise's title, at the right.
   headerTitle?: React.ReactNode;
+  // Without a plan card around it: tapping the exercise's title opens its
+  // options, like a plan's exercise card.
+  onOptions?: (exercise: string) => void;
+  // Whether it names an exercise (not the field to type one), so the page
+  // can offer a new exercise in its place.
+  onNamedChange?: (named: boolean) => void;
   // For the page around it: stop the set going without saving it, or carry
   // it on as another exercise.
   controlRef?: React.Ref<TimerControl>;
@@ -115,6 +121,9 @@ interface SetTimerProps {
 export interface TimerControl {
   stop: () => void;
   rename: (exercise: string) => void;
+  // Clears the exercise for a new one, typed into the field; a rest going
+  // keeps going.
+  newExercise: () => void;
 }
 
 export type { ProgressionChoice };
@@ -152,6 +161,8 @@ export default function SetTimer({
   doneSlot,
   hideChange = false,
   headerTitle,
+  onOptions,
+  onNamedChange,
   controlRef,
 }: SetTimerProps) {
   const [state, setStateNow] = useState<Phase>(() =>
@@ -261,6 +272,10 @@ export default function SetTimer({
     state.phase === "done" ||
     ((state.phase === "ready" || state.phase === "resting") && !!state.logged);
   useLayoutEffect(() => onLoggedChange?.(logged), [logged, onLoggedChange]);
+  const named =
+    !!name.trim() &&
+    !(state.phase === "ready" && state.editing && !hideChange);
+  useLayoutEffect(() => onNamedChange?.(named), [named, onNamedChange]);
   useLayoutEffect(
     () => onPhaseChange?.(state.phase),
     [state.phase, onPhaseChange],
@@ -391,6 +406,13 @@ export default function SetTimer({
   useImperativeHandle(controlRef, () => ({
     stop: cancelSet,
     rename: renameSet,
+    newExercise: () => {
+      if (state.phase === "resting")
+        setState({ phase: "ready", rest: state.rest, editing: true });
+      else if (state.phase === "ready") setState({ ...state, editing: true });
+      else return;
+      setName("");
+    },
   }));
 
   // Back to the set as it was, still timing from when it started.
@@ -460,8 +482,21 @@ export default function SetTimer({
       lookup={lookup}
       exerciseNotes={exerciseNotes}
       // A plan's exercises add notes from their Options drawer.
-      canAddNote={!hideChange}
-      title={headerTitle}
+      canAddNote={!hideChange && !onOptions}
+      title={
+        headerTitle ??
+        (onOptions && exerciseName && (
+          <button
+            type="button"
+            className="text-4xl font-extrabold leading-tight tracking-tight text-left cursor-pointer"
+            onClick={() => onOptions(exerciseName)}
+            aria-haspopup="dialog"
+            aria-label={`${exerciseName} options`}
+          >
+            {exerciseName}
+          </button>
+        ))
+      }
       // Before the set starts, so the weight can go on first.
       below={going ? undefined : nudge(exerciseName)}
     />
@@ -707,17 +742,6 @@ export default function SetTimer({
           onClick={startSet}
           disabled={!name.trim()}
         />
-        {!hideChange && (
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm rounded-full font-semibold text-base-content/55 dark:text-base-content/75 mt-1"
-            onClick={() =>
-              setState({ phase: "ready", rest: state.rest, editing: true })
-            }
-          >
-            Change exercise
-          </button>
-        )}
       </>
     );
     // In the next exercise's card: what it is and its sets, then the rest
@@ -796,15 +820,6 @@ export default function SetTimer({
       >
         {startLabel}
       </button>
-      {!editing && !hideChange && (
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm rounded-full font-semibold text-base-content/55 dark:text-base-content/75 self-center"
-          onClick={() => setState({ ...state, editing: true })}
-        >
-          Change exercise
-        </button>
-      )}
       <SupersetControl
         key={name.trim().toLowerCase()}
         exercise={name.trim()}
