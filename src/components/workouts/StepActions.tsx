@@ -114,6 +114,8 @@ export default function StepActions({
   editDraft,
   exerciseNotes,
   regions = [],
+  startOpen = false,
+  onOpened,
 }: {
   step: Step;
   titleClassName: string;
@@ -151,8 +153,17 @@ export default function StepActions({
   // To add a note on it, and its body regions to suggest an injury.
   exerciseNotes?: ExerciseNotesProps;
   regions?: string[];
+  // Opens as it mounts, e.g. for an exercise just moved into the list from
+  // the card without a plan; onOpened says it did.
+  startOpen?: boolean;
+  onOpened?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
+  useEffect(() => {
+    if (startOpen) onOpened?.();
+    // Once, as it mounts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [name, setName] = useState("");
   // The note form is open in the dialog. Its text is a draft, kept if the
   // dialog closes before Save.

@@ -35,6 +35,29 @@ function parseNumber(value: string) {
 // Rounded so 22.5 + 1 doesn't drift into 23.499999.
 const formatNumber = (n: number) => String(Math.round(n * 100) / 100);
 
+// Just after the page scrolls, a finger landing on a number field is still
+// scrolling (a flick that's coasting, or the next swipe), so fields don't
+// grab it until the page has been still this long, in ms.
+export const SCROLL_QUIET_MS = 500;
+let lastScroll = -Infinity;
+let quietTimer = 0;
+if (typeof window !== "undefined")
+  window.addEventListener(
+    "scroll",
+    () => {
+      lastScroll = performance.now();
+      // Lets the touch that lands on a field scroll the page instead.
+      document.documentElement.classList.add("just-scrolled");
+      clearTimeout(quietTimer);
+      quietTimer = window.setTimeout(
+        () => document.documentElement.classList.remove("just-scrolled"),
+        SCROLL_QUIET_MS,
+      );
+    },
+    { capture: true, passive: true },
+  );
+const justScrolled = () => performance.now() - lastScroll < SCROLL_QUIET_MS;
+
 const reducedMotion = () =>
   matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -186,6 +209,8 @@ export default function useDragAdjust({
       setWheel({ start, position, closing: false });
       return;
     }
+    // Still scrolling: the page keeps the finger.
+    if (justScrolled()) return;
     const parsed = parse(value);
     drag.current = {
       id: e.pointerId,
@@ -250,7 +275,9 @@ export default function useDragAdjust({
 
   const bind = {
     ...pointer,
-    // A finger on the field turns the wheel instead of scrolling the page.
+    // A finger on the field turns the wheel instead of scrolling the page,
+    // unless the page scrolled in the last SCROLL_QUIET_MS (index.css).
+    "data-drag-adjust": "",
     style: { touchAction: "none", cursor: "ns-resize" } as const,
   };
 

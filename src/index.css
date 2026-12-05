@@ -43,6 +43,13 @@ body {
   background-color: var(--color-base-100);
 }
 
+/* Number fields drag to adjust (touch-action: none), except just after the
+   page scrolled: then a finger landing on one keeps scrolling the page
+   (useDragAdjust). */
+html.just-scrolled [data-drag-adjust] {
+  touch-action: auto !important;
+}
+
 body {
   /* Keep content clear of the notch and rounded corners when the installed
      app is turned sideways (viewport-fit=cover lets the page reach them). */

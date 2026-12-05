@@ -83,9 +83,6 @@ describe("active workout", () => {
     await user.click(button(/Back to the set/));
     expect(w.sets()).toHaveLength(0);
     expect(button("Finish")).toBeInTheDocument();
-    expect(
-      screen.queryByText(/Every planned set is done/),
-    ).not.toBeInTheDocument();
   });
 
   it("ends the plan's last set with Done, not a rest", async () => {
@@ -102,8 +99,12 @@ describe("active workout", () => {
     noButton("Rest");
 
     await user.click(button("Done"));
-    expect(screen.getByText(/Every planned set is done/)).toBeInTheDocument();
-    expect(button("Finish workout")).toBeInTheDocument();
+    // Finished from the workout clock: no line or button saying so.
+    expect(
+      screen.queryByText(/Every planned set is done/),
+    ).not.toBeInTheDocument();
+    noButton("Finish workout");
+    expect(button("+ Add exercise")).toBeInTheDocument();
     // No rest and no start button for a set that isn't there.
     expect(screen.queryByText("Resting")).not.toBeInTheDocument();
     noButton("Start");
@@ -415,5 +416,60 @@ describe("active workout", () => {
     expect(
       screen.getAllByText("Curl").some((el) => el.className.includes("text-4xl")),
     ).toBe(true);
+  });
+
+  it("offers a new exercise instead of Change exercise without a plan", async () => {
+    const user = userEvent.setup();
+    const w = renderWorkout([], [], null, [], true);
+    render(<w.Harness />);
+
+    await user.type(screen.getByPlaceholderText(/Exercise/), "Curl");
+    await doSet(user);
+    await user.click(button("Rest"));
+    noButton("Change exercise");
+    await user.click(button("+ New exercise"));
+    expect(screen.getByPlaceholderText(/Exercise/)).toHaveValue("");
+    noButton("+ New exercise");
+    // The rest keeps going.
+    expect(screen.getByText(/Resting/)).toBeInTheDocument();
+  });
+
+  it("opens the options of an exercise off the list from its title", async () => {
+    const user = userEvent.setup();
+    const w = renderWorkout([], [], null, [], true);
+    render(<w.Harness />);
+
+    await user.type(screen.getByPlaceholderText(/Exercise/), "Curl");
+    await doSet(user);
+    await user.click(button("Rest"));
+    await user.click(button("Curl options"));
+
+    expect(w.onAddExercise.mock.calls[0][0]).toMatchObject({
+      name: "Curl",
+      sets: 2,
+    });
+    expect(
+      await screen.findByRole("dialog", { name: "Curl options" }),
+    ).toBeInTheDocument();
+    await user.type(screen.getByPlaceholderText("Swap for…"), "Hammer curl");
+    await user.click(button("Swap"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByText("Instead of Curl")).toBeInTheDocument();
+  });
+
+  it("keeps the set going when its title opens the options mid-set", async () => {
+    const user = userEvent.setup();
+    const w = renderWorkout([], [], null, [], true);
+    render(<w.Harness />);
+
+    await user.type(screen.getByPlaceholderText(/Exercise/), "Curl");
+    await user.click(button("Start"));
+    await user.click(button("Curl options"));
+    expect(
+      await screen.findByRole("dialog", { name: "Curl options" }),
+    ).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await user.click(button("Finish"));
+    expect(w.onAddSet.mock.calls[0][0]).toMatchObject({ exercise_name: "Curl" });
   });
 });
