@@ -30,9 +30,8 @@ import {
   addToWorkoutAfter,
   applyPlanChanges,
   followPlanEdit,
+  currentPlans,
   grewFrom,
-  HOME_DAY,
-  isHomePlan,
   placeAfter,
   dayLabel,
   describeTarget,
@@ -42,6 +41,8 @@ import {
   setsDone,
 } from "../../functions/planProgress";
 import { nameKey } from "../../functions/exerciseName";
+import { removeFromPlanDay, withoutExercise } from "../../functions/planEditor";
+import { queueDelete } from "../../functions/undoDelete";
 import useProgression from "../../hooks/useProgression";
 import { exerciseSuggestions } from "../../functions/exerciseSuggestions";
 
@@ -66,14 +67,20 @@ function PlanDayExercise({ exercise: e }: { exercise: PlannedExercise }) {
 
 export function UpNext({
   plan,
+  plans = [],
   next,
   lookup,
+  onPickPlan,
   onStart,
 }: {
   plan: WorkoutPlan;
+  // Every plan you follow, to pick which one's up next.
+  plans?: WorkoutPlan[];
   next: number;
   lookup: (name: string) => Exercise | undefined;
-  onStart: (session: number) => void;
+  onPickPlan?: (id: string) => void;
+  // Missing while a workout is going.
+  onStart?: (session: number) => void;
 }) {
   const sessions = plan.plan.sessions;
   const [chosen, setChosen] = useState<number | null>(null);
@@ -87,6 +94,19 @@ export function UpNext({
   );
   return (
     <section className="rounded-2xl bg-base-content/5 dark:bg-base-content/9 px-4 py-5 sm:px-5 flex flex-col gap-1">
+      {plans.length > 1 && onPickPlan && (
+        <div className="flex flex-wrap gap-1.5 mb-2" aria-label="Your plans">
+          {plans.map((p) => (
+            <Chip
+              key={p.id}
+              selected={p.id === plan.id}
+              onClick={() => onPickPlan(p.id)}
+            >
+              {p.plan.title}
+            </Chip>
+          ))}
+        </div>
+      )}
       <button
         type="button"
         className="-mx-2 -my-1 px-2 py-1 rounded-xl text-left flex flex-col gap-1 cursor-pointer"
@@ -191,13 +211,15 @@ export function UpNext({
           ))}
         </div>
       )}
-      <button
-        type="button"
-        className="btn btn-primary btn-lg rounded-full font-bold mt-3 active:scale-95 transition"
-        onClick={() => onStart(index)}
-      >
-        Start {dayLabel(index)}
-      </button>
+      {onStart && (
+        <button
+          type="button"
+          className="btn btn-primary btn-lg rounded-full font-bold mt-3 active:scale-95 transition"
+          onClick={() => onStart(index)}
+        >
+          Start {dayLabel(index)}
+        </button>
+      )}
     </section>
   );
 }
@@ -232,7 +254,7 @@ export default function Session() {
     splitSet,
   } = useWorkouts(userId);
   const { exercises, byLowerName, ensureExercise } = useExercises(userId);
-  const { plans, addExercise } = useWorkoutPlans(userId);
+  const { plans, addExercise, saveSession } = useWorkoutPlans(userId);
   const notes = useExerciseNotes(userId);
   const { injuries } = useInjuries(userId);
   const exerciseNotes = { notes, injuries };
@@ -244,11 +266,16 @@ export default function Session() {
   );
   const choices = useMemo(() => activityChoices(history), [history]);
   const editedActivity = history.find((w) => w.id === activityForm);
-  const latestPlan = plans.find(
-    (p) => !isHomePlan(p) && p.plan.sessions.length > 0,
+  // The plans you follow; Up next shows the one picked last.
+  const current = useMemo(() => currentPlans(plans), [plans]);
+  const [pickedPlan, setPickedPlan] = useDraft<string | null>(
+    "up-next",
+    "plan",
+    null,
   );
-  const homePlan = plans.find(isHomePlan);
-  const homeCount = homePlan?.plan.sessions[0]?.exercises.length ?? 0;
+  const latestPlan = current.find((p) => p.id === pickedPlan) ?? current[0];
+  // Looking at the plan and past workouts while a workout is going.
+  const [browsing, setBrowsing] = useState(false);
   // Set by the library's "Log this exercise" button.
   const initialExercise: string | undefined = useLocation().state?.exercise;
 
@@ -302,10 +329,9 @@ export default function Session() {
     if (plan && session)
       return {
         planTitle: plan.plan.title,
-        home: isHomePlan(plan),
         session: {
           ...session,
-          day: isHomePlan(plan) ? HOME_DAY : dayLabel(active!.plan_session!),
+          day: dayLabel(active!.plan_session!),
           exercises: withChanges(session.exercises),
         },
       };
@@ -366,6 +392,77 @@ export default function Session() {
     return true;
   };
 
+  // The running workout's plan and day, when it follows one.
+  const activePlan = active?.plan_id
+    ? plans.find((p) => p.id === active.plan_id)
+    : undefined;
+  const activeDay =
+    active?.plan_session != null
+      ? activePlan?.plan.sessions[active.plan_session]
+      : undefined;
+
+  // Takes a plan exercise out of its plan day for good, so later workouts of
+  // that day don't have it. With sets done today, today keeps it (ended).
+  const handleRemoveFromPlan = (index: number, keepToday: boolean) => {
+    if (!active || !activePlan || !activeDay) return;
+    const session = active.plan_session!;
+    const before = activeDay.exercises;
+    const removed = before[index];
+    if (!removed) return;
+    const after = withoutExercise(before, index);
+    const changesBefore = active.plan_changes;
+    setPlanChanges(
+      removeFromPlanDay(
+        changesBefore,
+        before.length,
+        index,
+        removed,
+        keepToday,
+      ),
+    );
+    saveSession(
+      activePlan,
+      session,
+      after,
+      `Couldn't take ${removed.name} out of the plan.`,
+    );
+    queueDelete({
+      message: `${removed.name} taken out of ${dayLabel(session)}`,
+      rows: [],
+      // Already saved; undo puts it back, when nothing changed since.
+      commit: () => Promise.resolve({ error: null }),
+      undo: () => {
+        saveSession(
+          {
+            ...activePlan,
+            plan: {
+              ...activePlan.plan,
+              sessions: activePlan.plan.sessions.map((s, i) =>
+                i === session ? { ...s, exercises: after } : s,
+              ),
+            },
+          },
+          session,
+          before,
+          `Couldn't put ${removed.name} back.`,
+        );
+        setPlanChanges(changesBefore ?? {});
+      },
+      onError: () => {},
+    });
+  };
+
+  // Marks a plan exercise as not liked, for the next plan to replace.
+  const handleDislike = (index: number, disliked: boolean) => {
+    if (!active || !activePlan || !activeDay) return;
+    saveSession(
+      activePlan,
+      active.plan_session!,
+      activeDay.exercises.map((e, j) => (j === index ? { ...e, disliked } : e)),
+      "Couldn't save that.",
+    );
+  };
+
   const isUnilateral = useCallback(
     (name: string) => {
       const k = nameKey(name);
@@ -399,11 +496,14 @@ export default function Session() {
         w.plan_session
       ];
       const plan = plans.find((p) => p.id === w.plan_id);
-      if (plan && isHomePlan(plan)) return "At home";
       const day = dayLabel(w.plan_session);
-      return session ? `${day} · ${session.focus}` : day;
+      const label = session ? `${day} · ${session.focus}` : day;
+      // With more than one plan, which one too.
+      return current.length > 1 && plan
+        ? `${plan.plan.title} · ${label}`
+        : label;
     },
-    [plans],
+    [plans, current.length],
   );
 
   // Whether a plan workout did every exercise of its day (or ended it early),
@@ -467,53 +567,88 @@ export default function Session() {
         <ErrorBanner message={notes.error} onDismiss={notes.dismissError} />
       )}
 
-      {active ? (
-        <ActiveWorkout
-          key={active.id}
-          workout={active}
-          suggestions={suggestions}
-          planned={planned}
-          timerKey={`set_timer_${userId}`}
-          prefillFor={prefillFor}
-          progression={progression}
-          isUnilateral={isUnilateral}
-          lookup={lookup}
-          exerciseNotes={exerciseNotes}
-          initialExercise={initialExercise}
-          onPause={pause}
-          onResume={resume}
-          onElapsedChange={setElapsed}
-          onFinish={finish}
-          onDiscard={discard}
-          onSupersetsChange={setSupersets}
-          onPlanChange={setPlanChanges}
-          onAddExercise={handleAddExercise}
-          onAddSet={handleAddSet}
-          onUpdateSet={handleUpdateSet}
-          onRemoveSets={removeSets}
-          onSplitSet={splitSet}
-        />
-      ) : (
+      {active && (
+        // Kept going (hidden) while you look at the plan and past workouts.
+        <div className={browsing ? "hidden" : "contents"}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm rounded-full font-bold text-primary dark:text-[color-mix(in_oklab,var(--color-primary),white_65%)] self-start -mt-1 mb-1"
+            onClick={() => {
+              setBrowsing(true);
+              window.scrollTo(0, 0);
+            }}
+          >
+            ← Plan and past workouts
+          </button>
+          <ActiveWorkout
+            key={active.id}
+            workout={active}
+            suggestions={suggestions}
+            planned={planned}
+            timerKey={`set_timer_${userId}`}
+            prefillFor={prefillFor}
+            progression={progression}
+            isUnilateral={isUnilateral}
+            lookup={lookup}
+            exerciseNotes={exerciseNotes}
+            initialExercise={initialExercise}
+            onPause={pause}
+            onResume={resume}
+            onElapsedChange={setElapsed}
+            onFinish={finish}
+            onDiscard={discard}
+            onSupersetsChange={setSupersets}
+            onPlanChange={setPlanChanges}
+            onAddExercise={handleAddExercise}
+            onRemoveFromPlan={activeDay ? handleRemoveFromPlan : undefined}
+            onDislike={activeDay ? handleDislike : undefined}
+            onAddSet={handleAddSet}
+            onUpdateSet={handleUpdateSet}
+            onRemoveSets={removeSets}
+            onSplitSet={splitSet}
+          />
+        </div>
+      )}
+      {(!active || browsing) && (
         <div className="flex flex-col pb-6">
+          {active && (
+            <button
+              type="button"
+              className="sticky top-2 z-30 mb-3 rounded-2xl bg-primary text-primary-content px-4 py-3 text-sm font-bold text-left cursor-pointer shadow-lg"
+              onClick={() => {
+                setBrowsing(false);
+                window.scrollTo(0, 0);
+              }}
+            >
+              Your workout is still going. Back to it →
+            </button>
+          )}
           {latestPlan ? (
             <div className="flex flex-col gap-2">
               <UpNext
                 plan={latestPlan}
+                plans={current}
                 next={nextSessionIndex(latestPlan, plans, history)}
                 lookup={lookup}
-                onStart={(session) =>
-                  start({ plan_id: latestPlan.id, plan_session: session })
+                onPickPlan={setPickedPlan}
+                onStart={
+                  active
+                    ? undefined
+                    : (session) =>
+                        start({ plan_id: latestPlan.id, plan_session: session })
                 }
               />
-              <button
-                type="button"
-                className="btn btn-ghost rounded-full font-bold self-center"
-                onClick={() => start()}
-              >
-                Start an empty workout
-              </button>
+              {!active && (
+                <button
+                  type="button"
+                  className="btn btn-ghost rounded-full font-bold self-center"
+                  onClick={() => start()}
+                >
+                  Start an empty workout
+                </button>
+              )}
             </div>
-          ) : (
+          ) : active ? null : (
             <section className="rounded-2xl bg-base-content/5 dark:bg-base-content/9 px-4 py-8 flex flex-col items-center text-center gap-1">
               <p className="text-lg font-bold">Ready to train?</p>
               <p className="text-sm font-medium text-base-content/55 dark:text-base-content/75 mb-4">
@@ -532,30 +667,6 @@ export default function Session() {
               >
                 Or have AI plan your week
               </Link>
-            </section>
-          )}
-
-          {homePlan && homeCount > 0 && (
-            <section
-              className="mt-3 rounded-2xl bg-base-content/5 dark:bg-base-content/9 px-4 py-3 flex items-center gap-3"
-              aria-label="At home"
-            >
-              <Link to="/workouts/plan" className="flex-1 min-w-0">
-                <p className="font-bold">At home</p>
-                <p className="text-sm font-medium text-base-content/60 dark:text-base-content/80 truncate">
-                  {homeCount} {homeCount === 1 ? "exercise" : "exercises"} ·{" "}
-                  {homePlan.plan.sessions[0].exercises
-                    .map((e) => e.name)
-                    .join(", ")}
-                </p>
-              </Link>
-              <button
-                type="button"
-                className="btn btn-sm rounded-full font-bold bg-base-content/8 border-0 shadow-none shrink-0"
-                onClick={() => start({ plan_id: homePlan.id, plan_session: 0 })}
-              >
-                Start at home
-              </button>
             </section>
           )}
 
@@ -613,6 +724,7 @@ export default function Session() {
                   onEdit={() => setActivityForm(w.id)}
                   onContinue={
                     i === 0 &&
+                    !active &&
                     !w.activity &&
                     startedToday(w) &&
                     !planFinished(w)

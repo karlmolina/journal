@@ -106,6 +106,9 @@ export default function StepActions({
   onSwap,
   onEnd,
   onRemove,
+  planDay,
+  onRemoveFromPlan,
+  onDislike,
   onSides,
   onRest,
   onAddAfter,
@@ -133,6 +136,12 @@ export default function StepActions({
   onEnd: (ended: boolean) => void;
   // Takes it out of this workout (before any of its sets).
   onRemove?: () => void;
+  // Its plan day, like "Day 2", when it's one of the plan's exercises.
+  planDay?: string;
+  // Takes it out of the plan day for good (today keeps it if it has sets).
+  onRemoveFromPlan?: () => void;
+  // Marks it as not liked, for the next plan to replace, or not.
+  onDislike?: (disliked: boolean) => void;
   // Does it one side at a time (true) or both sides at once, this workout.
   onSides: (unilateral: boolean) => void;
   onRest: (set: WorkoutSet, seconds: number | null) => void;
@@ -396,6 +405,26 @@ export default function StepActions({
                     onClick={then(onRemove)}
                   >
                     Remove from today
+                  </button>
+                )}
+                {onRemoveFromPlan && planDay && (
+                  <button
+                    type="button"
+                    className={optionClass}
+                    onClick={then(onRemoveFromPlan)}
+                  >
+                    Remove from every {planDay}
+                  </button>
+                )}
+                {onDislike && (
+                  <button
+                    type="button"
+                    className={optionClass}
+                    onClick={then(() => onDislike(!step.disliked))}
+                  >
+                    {step.disliked
+                      ? "Like it again"
+                      : "Don't like it: replace it in the next plan"}
                   </button>
                 )}
                 {running ? null : step.ended ? (

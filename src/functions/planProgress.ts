@@ -24,11 +24,41 @@ function lineage(plan: WorkoutPlan, plans: WorkoutPlan[]) {
   return ids;
 }
 
-// Your exercises for outside the gym, kept apart from the weekly plan.
-export const isHomePlan = (plan: WorkoutPlan) => plan.plan.kind === "home";
+// The plans you follow: the latest version of each, unless you stopped
+// using it. The one you started longest ago comes first, so the order holds
+// still as plans are revised.
+export function currentPlans(plans: WorkoutPlan[]) {
+  const revised = new Set(plans.map((p) => p.revised_from).filter(Boolean));
+  const rootOf = (p: WorkoutPlan) => {
+    let at = p;
+    const seen = new Set<string>();
+    while (at.revised_from && !seen.has(at.id)) {
+      seen.add(at.id);
+      const parent = plans.find((q) => q.id === at.revised_from);
+      if (!parent) break;
+      at = parent;
+    }
+    return at.created_at;
+  };
+  return plans
+    .filter(
+      (p) =>
+        !revised.has(p.id) && !p.plan.retired_at && p.plan.sessions.length > 0,
+    )
+    .map((p) => ({ p, root: rootOf(p) }))
+    .sort((a, b) => a.root.localeCompare(b.root))
+    .map(({ p }) => p);
+}
 
-// What a workout of the home exercises is called, like "Every home workout".
-export const HOME_DAY = "home workout";
+// The names of exercises you marked as not liked, in any of `plans`.
+export const dislikedNames = (plans: WorkoutPlan[]) => [
+  ...new Map(
+    plans
+      .flatMap((p) => p.plan.sessions.flatMap((s) => s.exercises))
+      .filter((e) => e.disliked)
+      .map((e) => [nameKey(e.name), e.name]),
+  ).values(),
+];
 
 // Plan sessions are numbered days done in order, not weekdays. Older plans
 // named them "Mon", "Wed"..., so the label always comes from the position.

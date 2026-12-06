@@ -6,7 +6,7 @@ import PlanView from "../../components/workouts/PlanView";
 import PlanEditor from "../../components/workouts/PlanEditor";
 import PlanBuilder, { MAX_DAYS } from "../../components/workouts/PlanBuilder";
 import PlanNotes from "../../components/workouts/PlanNotes";
-import HomeExercises from "../../components/workouts/HomeExercises";
+import Chip from "../../components/Chip";
 import useDraft from "../../hooks/useDraft";
 import { queueDelete } from "../../functions/undoDelete";
 import { nameKey } from "../../functions/exerciseName";
@@ -31,8 +31,9 @@ import usePlanPreferences, {
 } from "../../hooks/usePlanPreferences";
 import { buildPlanPrompt } from "../../functions/planPrompt";
 import {
+  currentPlans,
+  dislikedNames,
   grewFrom,
-  isHomePlan,
   moveExercise,
   movedTo,
   nextSessionIndex,
@@ -54,6 +55,8 @@ export default function Plan() {
     saveSession,
     saveSessions,
     saveNotes,
+    rename,
+    setRetired,
     removePlan,
   } = useWorkoutPlans(user?.id);
   const { active, history, start, setPlanChanges } = useWorkouts(user?.id);
@@ -61,7 +64,12 @@ export default function Plan() {
   const { exercises, byLowerName, ensureExercise } = useExercises(user?.id);
   const { preferences, save: savePreferences } = usePlanPreferences(user?.id);
   const navigate = useNavigate();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // The plan open on the page; the first one you follow until you pick.
+  const [selectedId, setSelectedId] = useDraft<string | null>(
+    "plan-tab",
+    "selected",
+    null,
+  );
   const [planning, setPlanning] = useState(false);
   // The plan open in the editor.
   const [editingId, setEditingId] = useDraft<string | null>(
@@ -273,37 +281,12 @@ export default function Plan() {
     });
   };
 
-  // The home exercises are their own list, apart from the weekly plans.
-  const homePlan = plans.find(isHomePlan);
-  const weekly = plans.filter((p) => !isHomePlan(p));
-
-  // The first home exercise starts the list.
-  const handleAddHome = async (exercise: PlannedExercise) => {
-    if (homePlan) return handleAddExercise(homePlan, 0, exercise);
-    const found = byLowerName.get(nameKey(exercise.name));
-    if (!found) ensureExercise(exercise.name, false);
-    return importPlan(
-      {
-        title: "At home",
-        summary: "",
-        safety_notes: [],
-        kind: "home",
-        sessions: [
-          {
-            day: "Home",
-            focus: "At home",
-            duration_minutes: 0,
-            exercises: [{ ...exercise, name: found?.name ?? exercise.name }],
-          },
-        ],
-      },
-      { ...formInitial, days_per_week: 1, equipment: "Bodyweight, bands" },
-    );
-  };
-
-  const selected = weekly.find((p) => p.id === selectedId) ?? weekly[0];
-  const older = weekly.filter((p) => p !== selected);
-  const showForm = planning || (!loading && weekly.length === 0);
+  const current = currentPlans(plans);
+  const selected =
+    plans.find((p) => p.id === selectedId) ?? current[0] ?? plans[0];
+  const isCurrent = !!selected && current.includes(selected);
+  const older = plans.filter((p) => !current.includes(p) && p !== selected);
+  const showForm = planning || (!loading && plans.length === 0);
   const building =
     buildingId === "new"
       ? "new"
@@ -325,6 +308,7 @@ export default function Plan() {
       exercises,
       currentPlan: current?.plan,
       instruction,
+      disliked: dislikedNames(plans),
     });
 
   // A revision keeps the plan's own goals and equipment.
@@ -337,14 +321,15 @@ export default function Plan() {
 
   // The latest plan's settings stand in until saved preferences load.
   const formInitial: PlanRequest =
-    preferences ?? (weekly[0] ? requestFor(weekly[0]) : DEFAULT_PREFERENCES);
+    preferences ?? (current[0] ? requestFor(current[0]) : DEFAULT_PREFERENCES);
 
   const handleImport = async (
     plan: WorkoutPlan["plan"],
     request: PlanRequest,
   ) => {
-    if (await importPlan(plan, request)) {
-      setSelectedId(null);
+    const id = await importPlan(plan, request);
+    if (id) {
+      setSelectedId(id);
       setPlanning(false);
       return true;
     }
@@ -358,7 +343,7 @@ export default function Plan() {
       for (const e of s.exercises)
         if (!byLowerName.get(nameKey(e.name))) ensureExercise(e.name, false);
     const days = Math.min(Math.max(sessions.length, 1), MAX_DAYS);
-    const ok =
+    const id =
       building && building !== "new"
         ? await importPlan(
             { ...building.plan, sessions },
@@ -374,13 +359,13 @@ export default function Plan() {
             },
             { ...formInitial, days_per_week: days },
           );
-    if (ok) {
-      setSelectedId(null);
+    if (id) {
+      setSelectedId(id);
       setBuildingId(null);
       setEditingId(null);
       setPlanning(false);
     }
-    return ok;
+    return !!id;
   };
 
   return (
@@ -430,7 +415,7 @@ export default function Plan() {
           buildPrompt={(request) => prompt(request)}
           onSavePreferences={savePreferences}
           onImport={handleImport}
-          onCancel={weekly.length > 0 ? () => setPlanning(false) : undefined}
+          onCancel={plans.length > 0 ? () => setPlanning(false) : undefined}
         />
       ) : (
         <button
@@ -438,7 +423,7 @@ export default function Plan() {
           className="btn btn-primary rounded-full font-bold self-center"
           onClick={() => setPlanning(true)}
         >
-          Make a new plan
+          {current.length > 0 ? "Add another plan" : "Make a new plan"}
         </button>
       )}
       {!building && !editing && (
@@ -454,6 +439,35 @@ export default function Plan() {
       {loading && plans.length === 0 && (
         <div className="flex justify-center py-4 text-base-content/40 dark:text-base-content/70">
           <span className="loading loading-spinner loading-md"></span>
+        </div>
+      )}
+
+      {current.length > 1 && !showForm && !building && !editing && (
+        <div className="flex flex-wrap gap-1.5" aria-label="Your plans">
+          {current.map((p) => (
+            <Chip
+              key={p.id}
+              selected={p === selected}
+              onClick={() => setSelectedId(p.id)}
+            >
+              {p.plan.title}
+            </Chip>
+          ))}
+        </div>
+      )}
+
+      {selected?.plan.retired_at && !showForm && !building && !editing && (
+        <div className="rounded-2xl bg-base-content/5 dark:bg-base-content/9 px-4 py-3 flex items-center gap-3">
+          <p className="flex-1 text-sm font-semibold">
+            You stopped using this plan.
+          </p>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary rounded-full font-bold"
+            onClick={() => setRetired(selected, false)}
+          >
+            Use it again
+          </button>
         </div>
       )}
 
@@ -497,6 +511,7 @@ export default function Plan() {
             );
           }}
           onBuild={() => setBuildingId(selected.id)}
+          onRename={(title) => rename(selected, title)}
           onDone={() => setEditingId(null)}
         />
       )}
@@ -516,6 +531,16 @@ export default function Plan() {
             }
             onMove={(session, index, direction) =>
               handleMove(selected, session, index, direction)
+            }
+            onDislike={(session, index, disliked) =>
+              saveSession(
+                selected,
+                session,
+                selected.plan.sessions[session].exercises.map((e, j) =>
+                  j === index ? { ...e, disliked } : e,
+                ),
+                "Couldn't save that.",
+              )
             }
             onSetRounds={(session, indexes, rounds) =>
               saveSession(
@@ -543,36 +568,38 @@ export default function Plan() {
           />
           <ReviseForm
             key={selected.id}
-            hasNotes={(selected.plan.notes ?? []).length > 0}
+            hasNotes={
+              (selected.plan.notes ?? []).length > 0 ||
+              selected.plan.sessions.some((s) =>
+                s.exercises.some((e) => e.disliked),
+              )
+            }
             saving={saving}
             buildPrompt={(instruction) =>
               prompt(requestFor(selected), selected, instruction)
             }
             onImport={async (plan, instruction) => {
-              const ok = await importPlan(plan, requestFor(selected), {
+              const id = await importPlan(plan, requestFor(selected), {
                 from: selected,
                 instruction,
               });
-              if (ok) setSelectedId(null);
-              return ok;
+              if (id) setSelectedId(id);
+              return !!id;
             }}
           />
+          {isCurrent && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm rounded-full font-semibold text-base-content/55 dark:text-base-content/75 self-center"
+              onClick={() => {
+                setRetired(selected, true);
+                setSelectedId(null);
+              }}
+            >
+              Stop using this plan
+            </button>
+          )}
         </>
-      )}
-
-      {!editing && !building && (
-        <HomeExercises
-          plan={homePlan}
-          inProgress={active !== null}
-          suggestions={suggestions}
-          onAdd={handleAddHome}
-          onRemove={(index) => homePlan && handleRemove(homePlan, 0, index)}
-          onStart={async () => {
-            if (!homePlan) return;
-            await start({ plan_id: homePlan.id, plan_session: 0 });
-            navigate("/workouts");
-          }}
-        />
       )}
 
       {older.length > 0 && !showForm && !editing && !building && (
@@ -596,7 +623,9 @@ export default function Plan() {
                     month: "short",
                     day: "numeric",
                   })}
-                  {p.instruction && ` · ${p.instruction}`}
+                  {p.plan.retired_at
+                    ? " · Stopped"
+                    : p.instruction && ` · ${p.instruction}`}
                 </p>
               </button>
               <button

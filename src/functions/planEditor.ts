@@ -9,6 +9,7 @@ import {
   plannedSeconds,
   remapPlanChanges,
   supersetLetter,
+  workoutOrder,
 } from "./planProgress";
 
 // Guidance for editing a plan by hand: which muscle groups each day trains,
@@ -591,4 +592,30 @@ export function sessionsFrom(
       exercises,
     };
   });
+}
+
+// A running workout's changes after the exercise at `index` was taken out
+// of its plan day of `length` exercises for good. Without sets done today it
+// goes from today too; with some (`keepToday`), it stays today, in its
+// place, as an exercise added just today and ended with the sets it has.
+export function removeFromPlanDay(
+  changes: PlanChanges | null,
+  length: number,
+  index: number,
+  exercise: PlannedExercise,
+  keepToday: boolean,
+): PlanChanges {
+  const added = changes?.added ?? [];
+  const kept = length - 1 + added.length;
+  const to = (i: number) =>
+    i < index ? i : i === index ? (keepToday ? kept : -1) : i - 1;
+  // Today's order as it was, so nothing moves.
+  const order = workoutOrder(changes, length + added.length);
+  const mapped = remapWithout({ ...changes, order }, to);
+  if (!keepToday) return mapped;
+  return {
+    ...mapped,
+    added: [...added, { ...exercise, superset: "", disliked: undefined }],
+    ended: [...(mapped.ended ?? []).filter((i) => i !== kept), kept],
+  };
 }

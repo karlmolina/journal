@@ -75,6 +75,26 @@ function GoalProgress({
   );
 }
 
+export function ThumbDown({ filled }: { filled: boolean }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill={filled ? "currentColor" : "none"}
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M17 14V2" />
+      <path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z" />
+    </svg>
+  );
+}
+
 export default function PlanView({
   plan,
   next,
@@ -86,6 +106,7 @@ export default function PlanView({
   onAddExercise,
   onMove,
   onSetRounds,
+  onDislike,
   onEdit,
 }: {
   plan: WorkoutPlan;
@@ -105,6 +126,8 @@ export default function PlanView({
   onMove: (session: number, index: number, direction: -1 | 1) => void;
   // Gives a superset's exercises this many sets each, in the plan.
   onSetRounds: (session: number, indexes: number[], rounds: number) => void;
+  // Marks an exercise as not liked, for the next plan to replace, or not.
+  onDislike?: (session: number, index: number, disliked: boolean) => void;
   // Opens the plan editor.
   onEdit: () => void;
 }) {
@@ -163,7 +186,16 @@ export default function PlanView({
           return (
             <div key={j} className="flex items-start gap-3 py-2">
               <div className="flex-1 min-w-0">
-                <p className="font-bold">{e.name}</p>
+                <p
+                  className={`font-bold ${e.disliked ? "line-through decoration-2 text-base-content/55 dark:text-base-content/75" : ""}`}
+                >
+                  {e.name}
+                </p>
+                {e.disliked && (
+                  <p className="text-xs font-bold text-error">
+                    You don't like it · the next plan replaces it
+                  </p>
+                )}
                 <p className="text-sm font-semibold text-base-content/60 dark:text-base-content/80 tabular-nums">
                   {describeTarget(e)}
                   {!supersetLetter(e) &&
@@ -195,14 +227,28 @@ export default function PlanView({
                   ))}
                 </div>
               ) : (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-xs rounded-full font-bold text-primary dark:text-[color-mix(in_oklab,var(--color-primary),white_65%)] mt-0.5"
-                  onClick={() => onLog(e.name)}
-                  aria-label={`Log ${e.name}`}
-                >
-                  Log
-                </button>
+                <div className="flex items-center gap-0.5 mt-0.5">
+                  {onDislike && (
+                    <button
+                      type="button"
+                      className={`btn btn-ghost btn-xs btn-circle ${e.disliked ? "text-error" : "text-base-content/45 dark:text-base-content/70"}`}
+                      onClick={() => onDislike(i, j, !e.disliked)}
+                      aria-pressed={!!e.disliked}
+                      aria-label={`Don't like ${e.name}`}
+                      title={e.disliked ? "Like it again" : "Don't like it"}
+                    >
+                      <ThumbDown filled={!!e.disliked} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs rounded-full font-bold text-primary dark:text-[color-mix(in_oklab,var(--color-primary),white_65%)]"
+                    onClick={() => onLog(e.name)}
+                    aria-label={`Log ${e.name}`}
+                  >
+                    Log
+                  </button>
+                </div>
               )}
             </div>
           );
@@ -251,13 +297,11 @@ export default function PlanView({
                       rounds={{
                         fewer:
                           rounds(indices) > 1
-                            ? () =>
-                                onSetRounds(i, indices, rounds(indices) - 1)
+                            ? () => onSetRounds(i, indices, rounds(indices) - 1)
                             : undefined,
                         more:
                           rounds(indices) < MAX_ROUNDS
-                            ? () =>
-                                onSetRounds(i, indices, rounds(indices) + 1)
+                            ? () => onSetRounds(i, indices, rounds(indices) + 1)
                             : undefined,
                       }}
                     >

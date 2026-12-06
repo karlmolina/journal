@@ -155,6 +155,7 @@ export default function PlanEditor({
   onMoveToDay,
   onReshape,
   onBuild,
+  onRename,
   onDone,
 }: {
   plan: WorkoutPlan;
@@ -181,6 +182,8 @@ export default function PlanEditor({
   ) => void;
   // Opens the builder: pick exercises, then spread them over the days.
   onBuild: () => void;
+  // Gives the plan a new name.
+  onRename?: (title: string) => void;
   onDone: () => void;
 }) {
   const { sessions } = plan.plan;
@@ -247,9 +250,24 @@ export default function PlanEditor({
             <p className={`text-xs font-semibold tracking-wide ${quiet}`}>
               Editing
             </p>
-            <h2 className="text-xl font-extrabold tracking-tight">
-              {plan.plan.title}
-            </h2>
+            {onRename ? (
+              <input
+                key={plan.plan.title}
+                className="w-full -mx-1 px-1 rounded-lg bg-transparent text-xl font-extrabold tracking-tight focus:bg-base-content/5 outline-none"
+                defaultValue={plan.plan.title}
+                aria-label="Plan name"
+                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                onBlur={(e) => {
+                  const title = e.currentTarget.value.trim();
+                  if (title && title !== plan.plan.title) onRename(title);
+                  else e.currentTarget.value = plan.plan.title;
+                }}
+              />
+            ) : (
+              <h2 className="text-xl font-extrabold tracking-tight">
+                {plan.plan.title}
+              </h2>
+            )}
           </div>
           <button
             type="button"
@@ -260,7 +278,8 @@ export default function PlanEditor({
           </button>
         </div>
         <p className={`mt-1 text-sm font-medium ${quiet}`}>
-          Tap an exercise to change, move or remove it. Changes save right away.
+          Tap the name to rename the plan, or an exercise to change, move or
+          remove it. Changes save right away.
         </p>
         <button
           type="button"
