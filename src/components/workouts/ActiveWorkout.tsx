@@ -87,8 +87,6 @@ export interface PlannedWorkout {
   planTitle: string;
   // An empty workout following the exercises added to it, with no plan.
   free?: boolean;
-  // Your home exercises, not a day of the weekly plan.
-  home?: boolean;
   // The plan's session with this workout's swaps and early ends applied.
   session: Omit<PlannedSession, "exercises"> & { exercises: SessionExercise[] };
 }
@@ -124,6 +122,11 @@ interface ActiveWorkoutProps {
     toPlan: boolean,
     after?: number,
   ) => Promise<boolean>;
+  // Takes a plan exercise (by its plan index) out of its plan day for good;
+  // with sets done today, today keeps it.
+  onRemoveFromPlan?: (index: number, keepToday: boolean) => void;
+  // Marks a plan exercise as not liked, for the next plan to replace.
+  onDislike?: (index: number, disliked: boolean) => void;
   initialExercise?: string;
   onAddSet: (set: SetInput) => void;
   onUpdateSet: (set: WorkoutSet, changes: SetInput) => void;
@@ -152,6 +155,8 @@ export default function ActiveWorkout({
   onSupersetsChange,
   onPlanChange,
   onAddExercise,
+  onRemoveFromPlan,
+  onDislike,
   onAddSet,
   onUpdateSet,
   onRemoveSets,
@@ -642,9 +647,7 @@ export default function ActiveWorkout({
         sets={logged}
         exerciseNotes={exerciseNotes}
         regions={lookup(e.name)?.body_regions}
-        startOpen={
-          current && !!optionsFor && sameName(optionsFor, e.name)
-        }
+        startOpen={current && !!optionsFor && sameName(optionsFor, e.name)}
         onOpened={() => setOptionsFor(null)}
         complete={complete}
         suggestions={suggestions}
@@ -747,6 +750,32 @@ export default function ActiveWorkout({
                   onError: () => {},
                 });
               }
+            : undefined
+        }
+        // A plan exercise, not one added today or swapped in.
+        planDay={
+          planned && !planned.free && !e.added && !e.swapped_from
+            ? planned.session.day
+            : undefined
+        }
+        onRemoveFromPlan={
+          onRemoveFromPlan &&
+          planned &&
+          !planned.free &&
+          !e.added &&
+          !e.swapped_from &&
+          !(setBusy && current)
+            ? () => {
+                const keep = logged.length > 0;
+                if (!keep && picked !== null && picked >= i)
+                  setPicked(picked === i ? null : picked - 1);
+                onRemoveFromPlan(e.index, keep);
+              }
+            : undefined
+        }
+        onDislike={
+          onDislike && planned && !planned.free && !e.added && !e.swapped_from
+            ? (disliked) => onDislike(e.index, disliked)
             : undefined
         }
         onEnd={(ended) => {
@@ -1192,9 +1221,7 @@ export default function ActiveWorkout({
             <div className="flex-1 min-w-0">
               {!planned.free && (
                 <p className="text-xs font-semibold tracking-wide text-base-content/55 dark:text-base-content/75">
-                  {planned.home
-                    ? "Home exercises"
-                    : `${planned.planTitle} · ${planned.session.day}`}
+                  {planned.planTitle} · {planned.session.day}
                 </p>
               )}
               <h2 className="font-bold">{planned.session.focus}</h2>

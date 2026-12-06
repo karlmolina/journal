@@ -96,6 +96,7 @@ export function buildPlanPrompt({
   exercises,
   currentPlan,
   instruction,
+  disliked = [],
 }: {
   request: PlanRequest;
   injuries: Injury[];
@@ -105,6 +106,8 @@ export function buildPlanPrompt({
   // With an instruction, to revise this plan instead of writing a new one.
   currentPlan?: Plan;
   instruction?: string;
+  // Exercises you marked as not liked, in any plan, to leave out.
+  disliked?: string[];
 }) {
   const since = Date.now() - FOUR_WEEKS_MS;
   const recentWorkouts = workouts
@@ -179,15 +182,34 @@ export function buildPlanPrompt({
                   .join("\n")}`,
               ]
             : []),
+          ...(planDisliked(currentPlan).length
+            ? [
+                `Replace these with something else, I don't like them: ${planDisliked(currentPlan).join(", ")}`,
+              ]
+            : []),
           `Change: ${instruction}`,
         ]
-      : ["Write my weekly plan."]),
+      : [
+          ...(disliked.length
+            ? [`Don't use these, I don't like them: ${disliked.join(", ")}`]
+            : []),
+          "Write my weekly plan.",
+        ]),
   ].join("\n\n");
 }
 
+// The plan's exercises you marked as not liked.
+export const planDisliked = (plan: Plan) => [
+  ...new Set(
+    plan.sessions
+      .flatMap((s) => s.exercises)
+      .filter((e) => e.disliked)
+      .map((e) => e.name),
+  ),
+];
+
 export type ImportResult =
-  | { ok: true; plan: Plan }
-  | { ok: false; errors: string[] };
+  { ok: true; plan: Plan } | { ok: false; errors: string[] };
 
 // The plan inside the reply: the code block that has "##" sessions, or the
 // whole reply when the bot left out the fences.
@@ -258,7 +280,7 @@ export function parsePlanReply(reply: string): ImportResult {
       let name = fields[0] ?? "";
       let superset = "";
       let unilateral = false;
-      for (let tag; (tag = name.match(/^\[([^\]]*)\]\s*/)); ) {
+      for (let tag; (tag = name.match(/^\[([^\]]*)\]\s*/));) {
         const t = tag[1].trim().toUpperCase();
         if (t === "1") unilateral = true;
         else if (/^[A-Z]$/.test(t)) superset = t;
