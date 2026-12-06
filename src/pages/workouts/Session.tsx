@@ -263,7 +263,8 @@ export default function Session() {
   const notes = useExerciseNotes(userId);
   const { injuries } = useInjuries(userId);
   const exerciseNotes = { notes, injuries };
-  const { ratingOf } = useExerciseRatings(userId);
+  const ratings = useExerciseRatings(userId);
+  const { ratingOf, rate } = ratings;
   // The form for a workout like yoga: "new", or the id of the one changed.
   const [activityForm, setActivityForm] = useDraft<string | null>(
     "activity",
@@ -588,6 +589,9 @@ export default function Session() {
       {notes.error && (
         <ErrorBanner message={notes.error} onDismiss={notes.dismissError} />
       )}
+      {ratings.error && (
+        <ErrorBanner message={ratings.error} onDismiss={ratings.dismissError} />
+      )}
 
       {active && (
         // Kept going (hidden) while you look at the plan and past workouts.
@@ -637,6 +641,7 @@ export default function Session() {
             onAddExercise={handleAddExercise}
             onRemoveFromPlan={activeDay ? handleRemoveFromPlan : undefined}
             onDislike={activeDay ? handleDislike : undefined}
+            ratings={{ ratingOf, rate }}
             onAddSet={handleAddSet}
             onUpdateSet={handleUpdateSet}
             onRemoveSets={removeSets}

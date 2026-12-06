@@ -68,6 +68,7 @@ import { DragSortList, Grip } from "../DragSort";
 import type { DragSort } from "../../hooks/useDragSort";
 import AddPlanExercise from "./AddPlanExercise";
 import StepActions, { type Step } from "./StepActions";
+import type { ExerciseRating } from "../../hooks/useExerciseRatings";
 import SupersetLink from "./SupersetLink";
 import FloatingBar from "./FloatingBar";
 import WorkoutClockDialog from "./WorkoutClockDialog";
@@ -127,6 +128,11 @@ interface ActiveWorkoutProps {
   onRemoveFromPlan?: (index: number, keepToday: boolean) => void;
   // Marks a plan exercise as not liked, for the next plan to replace.
   onDislike?: (index: number, disliked: boolean) => void;
+  // Your star ratings of exercises, rated right from an exercise's Options.
+  ratings?: {
+    ratingOf: (exercise: string) => ExerciseRating | undefined;
+    rate: (exercise: string, stars: number, reason: string) => Promise<boolean>;
+  };
   initialExercise?: string;
   onAddSet: (set: SetInput) => void;
   onUpdateSet: (set: WorkoutSet, changes: SetInput) => void;
@@ -157,6 +163,7 @@ export default function ActiveWorkout({
   onAddExercise,
   onRemoveFromPlan,
   onDislike,
+  ratings,
   onAddSet,
   onUpdateSet,
   onRemoveSets,
@@ -652,6 +659,12 @@ export default function ActiveWorkout({
         sets={logged}
         exerciseNotes={exerciseNotes}
         regions={lookup(e.name)?.body_regions}
+        rating={
+          ratings && {
+            value: ratings.ratingOf(e.name),
+            onRate: (stars, reason) => ratings.rate(e.name, stars, reason),
+          }
+        }
         startOpen={current && !!optionsFor && sameName(optionsFor, e.name)}
         onOpened={() => setOptionsFor(null)}
         complete={complete}

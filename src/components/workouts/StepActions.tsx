@@ -7,6 +7,8 @@ import useDragAdjust from "../../hooks/useDragAdjust";
 import ExerciseInput from "./ExerciseInput";
 import AddPlanExercise from "./AddPlanExercise";
 import type { PlannedExercise } from "../../hooks/useWorkoutPlans";
+import RateExercise from "./RateExercise";
+import type { ExerciseRating } from "../../hooks/useExerciseRatings";
 import { AddNoteForm, type ExerciseNotesProps } from "./ExerciseNote";
 import { unitClass, unitFieldClass, unitInputClass } from "./SetForm";
 import { boldFieldClass } from "../styles";
@@ -92,8 +94,8 @@ function RestField({
 // note on it, end
 // it before all its sets are done, switch it between one side at a time
 // and both sides at once, add another exercise right after it, remove it
-// from this workout (before any of its sets), or fix the
-// rest taken before each of its sets.
+// from this workout (before any of its sets), rate it 1 to 5 stars, or fix
+// the rest taken before each of its sets.
 export default function StepActions({
   step,
   titleClassName,
@@ -117,6 +119,7 @@ export default function StepActions({
   editDraft,
   exerciseNotes,
   regions = [],
+  rating,
   startOpen = false,
   onOpened,
 }: {
@@ -162,6 +165,11 @@ export default function StepActions({
   // To add a note on it, and its body regions to suggest an injury.
   exerciseNotes?: ExerciseNotesProps;
   regions?: string[];
+  // Your star rating of it, and saving a new one.
+  rating?: {
+    value?: ExerciseRating;
+    onRate: (stars: number, reason: string) => Promise<boolean>;
+  };
   // Opens as it mounts, e.g. for an exercise just moved into the list from
   // the card without a plan; onOpened says it did.
   startOpen?: boolean;
@@ -267,6 +275,15 @@ export default function StepActions({
                   ))}
                 </span>
               </div>
+            )}
+            {rating && !editing && (
+              <RateExercise
+                compact
+                key={step.name}
+                name={step.name}
+                rating={rating.value}
+                onRate={rating.onRate}
+              />
             )}
             {editing && onEdit && editDraft ? (
               <AddPlanExercise
