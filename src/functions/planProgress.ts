@@ -504,11 +504,11 @@ export function followPlanEdit(
     : null;
 }
 
-// The numbers a new set of `name` starts with. Reps and time come from the
-// plan, else the last time you did it. Weight is the last set of it you
-// finished in this workout, so a change you made carries on to the next set;
-// before the first one, or when the exercise's weight was changed after it,
-// the plan's weight, else the last time's.
+// The numbers a new set of `name` starts with: the reps and weight of the
+// last set of it you finished, in this workout or (before the first one
+// today) the last time you did it, so a change carries on to the next set and
+// the next day. The plan's numbers only fill in when there's no last set, and
+// its weight wins when it was changed after that set. Time comes from the plan.
 export function setPrefill(
   name: string,
   active: Workout | null | undefined,
@@ -517,14 +517,21 @@ export function setPrefill(
 ): Partial<SetInput> {
   const k = nameKey(name);
   const target = exercises.find((e) => nameKey(e.name) === k);
-  const latest = active ? lastSetOf(name, [active]) : undefined;
+  const last =
+    (active && lastSetOf(name, [active])) ?? lastSetOf(name, history);
   const changed = target?.weight_changed_at;
-  const thisWorkout =
-    latest && changed && latest.created_at < changed ? undefined : latest;
-  const last = thisWorkout ?? lastSetOf(name, history);
+  const planWeightNewer =
+    target?.weight != null &&
+    changed != null &&
+    (!last?.created_at || last.created_at < changed);
+  const hold = target != null && plannedSeconds(target.reps) != null;
   return {
-    reps: (target && plannedReps(target.reps)) ?? last?.reps ?? null,
-    weight: thisWorkout?.weight ?? target?.weight ?? last?.weight ?? null,
+    reps: hold
+      ? null
+      : (last?.reps ?? (target && plannedReps(target.reps)) ?? null),
+    weight: planWeightNewer
+      ? target!.weight
+      : (last?.weight ?? target?.weight ?? null),
     duration_seconds: (target && plannedSeconds(target.reps)) ?? null,
   };
 }

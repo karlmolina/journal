@@ -48,6 +48,9 @@ interface SetListProps {
   onSplit?: (set: WorkoutSet) => void;
   // Whether an exercise is done one side at a time, for the edit form.
   isUnilateral?: (exercise: string) => boolean;
+  // Whether an exercise is a hold (timed in the plan), so its edit form has
+  // no reps. Without it, a timed set with no reps counts as one.
+  isHold?: (exercise: string) => boolean;
   // Tighter rows for past workouts: a summary beside each exercise and one
   // short line per set ("1 L  10 × 45 lb  0:42  rest 1:30").
   dense?: boolean;
@@ -91,6 +94,7 @@ export default function SetList({
   onRemove,
   onSplit,
   isUnilateral,
+  isHold,
   dense = false,
   supersetTags,
   bodyPartsOf,
@@ -210,6 +214,11 @@ export default function SetList({
                       draft={`set:${set.id}`}
                       rest={editRest}
                       isUnilateral={isUnilateral}
+                      hold={
+                        isHold
+                          ? isHold(set.exercise_name)
+                          : set.duration_seconds != null && set.reps == null
+                      }
                       onSplit={
                         onSplit &&
                         (() => {

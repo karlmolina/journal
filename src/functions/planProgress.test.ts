@@ -231,15 +231,22 @@ describe("setPrefill", () => {
     );
     expect(setPrefill("squat", active, [], plan)).toMatchObject({
       weight: 115,
-      reps: 8,
+      reps: 5,
     });
   });
 
-  it("starts at the plan's weight before any set of it today", () => {
+  it("starts from last time's set on a later day, over the plan", () => {
     const active = workout({ exercise_name: "Row", weight: 50 });
-    expect(setPrefill("Squat", active, [workout(squat(90))], plan).weight).toBe(
-      100,
-    );
+    expect(
+      setPrefill("Squat", active, [workout(squat(90, 6))], plan),
+    ).toMatchObject({ weight: 90, reps: 6 });
+  });
+
+  it("uses the plan's numbers the first time", () => {
+    expect(setPrefill("Squat", workout(), [], plan)).toMatchObject({
+      weight: 100,
+      reps: 8,
+    });
   });
 
   it("falls back to last time without a plan weight", () => {

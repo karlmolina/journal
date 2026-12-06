@@ -189,12 +189,7 @@ describe("active workout", () => {
         exercise("Push-up", { sets: 3, superset: "A" }),
         exercise("Row", { sets: 3, superset: "A" }),
       ],
-      [
-        doneSet("Push-up"),
-        doneSet("Row"),
-        doneSet("Push-up"),
-        doneSet("Row"),
-      ],
+      [doneSet("Push-up"), doneSet("Row"), doneSet("Push-up"), doneSet("Row")],
     );
     render(<w.Harness />);
     expect(screen.getByText(/Superset · Round 3 of 3/)).toBeInTheDocument();
@@ -215,6 +210,43 @@ describe("active workout", () => {
     await doSet(user, "Start right side");
     expect(w.sets()[0].side).toBe("right");
     expect(button("Start left side")).toBeInTheDocument();
+  });
+
+  it("has no reps to edit on a hold", async () => {
+    const user = userEvent.setup();
+    const w = renderWorkout([
+      exercise("Plank", { sets: 2, reps: "30 sec", weight: 10 }),
+    ]);
+    render(<w.Harness />);
+    await user.click(button("Start"));
+
+    expect(
+      screen.queryByRole("textbox", { name: "Reps" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /Weight/ })).toHaveValue("10");
+    await user.click(button("Finish"));
+    expect(w.onAddSet.mock.calls[0][0]).toMatchObject({ reps: null });
+  });
+
+  it("starts a set at last time's reps, not the plan's", async () => {
+    const user = userEvent.setup();
+    const w = renderWorkout(
+      [exercise("Squat", { sets: 3, reps: "8", weight: 100 })],
+      [],
+      null,
+      [
+        {
+          id: "old",
+          started_at: "2026-12-01T10:00:00Z",
+          workout_sets: [doneSet("Squat", { reps: 11, weight: 110 })],
+        } as never,
+      ],
+    );
+    render(<w.Harness />);
+    await user.click(button("Start"));
+
+    expect(screen.getByRole("textbox", { name: "Reps" })).toHaveValue("11");
+    expect(screen.getByRole("textbox", { name: /Weight/ })).toHaveValue("110");
   });
 
   it("drags the running set's reps right away", async () => {
@@ -377,7 +409,9 @@ describe("active workout", () => {
 
     await user.click(screen.getAllByRole("button", { name: "Start a set" })[0]);
     await doSet(user);
-    expect(w.onAddSet.mock.calls[0][0]).toMatchObject({ exercise_name: "Squat" });
+    expect(w.onAddSet.mock.calls[0][0]).toMatchObject({
+      exercise_name: "Squat",
+    });
   });
 
   it("starts a set of an exercise done on the fly in a workout without a plan", async () => {
@@ -414,7 +448,9 @@ describe("active workout", () => {
     await user.click(button("Rest"));
     expect(screen.getAllByText("Resting").length).toBeGreaterThan(0);
     expect(
-      screen.getAllByText("Curl").some((el) => el.className.includes("text-4xl")),
+      screen
+        .getAllByText("Curl")
+        .some((el) => el.className.includes("text-4xl")),
     ).toBe(true);
   });
 
@@ -470,6 +506,8 @@ describe("active workout", () => {
     ).toBeInTheDocument();
     await user.keyboard("{Escape}");
     await user.click(button("Finish"));
-    expect(w.onAddSet.mock.calls[0][0]).toMatchObject({ exercise_name: "Curl" });
+    expect(w.onAddSet.mock.calls[0][0]).toMatchObject({
+      exercise_name: "Curl",
+    });
   });
 });

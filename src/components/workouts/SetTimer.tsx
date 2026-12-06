@@ -591,6 +591,9 @@ export default function SetTimer({
                     {state.side && <SideChips side={state.side} />}
                     <RepsWeightFields
                       big
+                      noReps={
+                        prefillFor(state.exercise).duration_seconds != null
+                      }
                       reps={fields.reps}
                       weight={fields.weight}
                       onReps={(reps) => setState({ ...state, ...fields, reps })}
@@ -635,6 +638,7 @@ export default function SetTimer({
           hideExercise={!!state.exercise}
           bigTime
           aboveFields={restClock}
+          hold={prefillFor(state.exercise).duration_seconds != null}
           initial={{
             ...prefillFor(state.exercise),
             exercise_name: state.exercise,
