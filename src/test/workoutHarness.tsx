@@ -1,3 +1,4 @@
+import type { ExerciseRating } from "../hooks/useExerciseRatings";
 import { useState } from "react";
 import { vi } from "vitest";
 import ActiveWorkout from "../components/workouts/ActiveWorkout";
@@ -48,6 +49,7 @@ export function renderWorkout(
   const onAddSet = vi.fn();
   const onRemoveSets = vi.fn();
   const onAddExercise = vi.fn();
+  const onRate = vi.fn();
   const onAddNote = vi.fn<ExerciseNotes["addNote"]>(async () => {});
   const notes = noNotes(onAddNote);
   let latest: Workout;
@@ -69,6 +71,8 @@ export function renderWorkout(
       workout_sets: sets,
     });
     latest = workout;
+    // Star ratings by exercise name, the way useExerciseRatings keeps them.
+    const [ratings, setRatings] = useState<Record<string, ExerciseRating>>({});
     // Today's exercises, with this workout's changes, as Session has them.
     const today = applyPlanChanges(exercises, workout.plan_changes);
     const { prefillFor, progression } = useProgression(workout, history, today);
@@ -109,6 +113,22 @@ export function renderWorkout(
         isUnilateral={unilateral}
         lookup={() => undefined}
         exerciseNotes={{ notes, injuries: [] }}
+        ratings={{
+          ratingOf: (name) => ratings[nameKey(name)],
+          rate: async (name, rating, reason) => {
+            onRate(name, rating, reason);
+            setRatings((r) => ({
+              ...r,
+              [nameKey(name)]: {
+                name_key: nameKey(name),
+                rating,
+                reason: reason.trim() || null,
+                updated_at: new Date().toISOString(),
+              },
+            }));
+            return true;
+          },
+        }}
         onPause={() => {}}
         onResume={() => {}}
         onElapsedChange={() => {}}
@@ -172,6 +192,7 @@ export function renderWorkout(
     onRemoveSets,
     onAddNote,
     onAddExercise,
+    onRate,
     sets: () => latest.workout_sets,
     workout: () => latest,
   };

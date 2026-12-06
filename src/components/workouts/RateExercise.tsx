@@ -7,10 +7,13 @@ export default function RateExercise({
   name,
   rating,
   onRate,
+  compact = false,
 }: {
   name: string;
   rating?: ExerciseRating;
   onRate: (rating: number, reason: string) => Promise<boolean>;
+  // Mid-workout: the why field shows only once there's something to say.
+  compact?: boolean;
 }) {
   const scope = `rate:${name.trim().toLowerCase()}`;
   const [stars, setStars] = useDraft(scope, "stars", rating?.rating ?? 0);
@@ -47,14 +50,16 @@ export default function RateExercise({
           ))}
         </div>
       </div>
-      <textarea
-        className="w-full rounded-lg bg-base-100 px-3 py-2 text-sm font-medium outline-none placeholder:text-base-content/45 dark:placeholder:text-base-content/65"
-        rows={2}
-        placeholder="Why? Like “feels great on my back” or “too hard on my knee”"
-        value={reason}
-        onChange={(e) => setReason(e.target.value)}
-        aria-label="Why you rated it that way"
-      />
+      {(!compact || changed || reason.trim() !== "") && (
+        <textarea
+          className="w-full rounded-lg bg-base-100 px-3 py-2 text-sm font-medium outline-none placeholder:text-base-content/45 dark:placeholder:text-base-content/65"
+          rows={2}
+          placeholder="Why? Like “feels great on my back” or “too hard on my knee”"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          aria-label="Why you rated it that way"
+        />
+      )}
       {changed && (
         <div className="flex justify-end gap-2">
           <button
