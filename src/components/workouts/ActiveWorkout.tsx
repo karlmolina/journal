@@ -169,6 +169,8 @@ export default function ActiveWorkout({
   // Keep the screen on for the whole workout, except while it's paused.
   useWakeLock(!paused);
   const sets = workout.workout_sets;
+  // Timed in the plan: no reps to fill in.
+  const isHold = (name: string) => prefillFor(name).duration_seconds != null;
   // When the last set was saved: the time since then is rest.
   const lastSetEnd = sets.length
     ? Math.max(...sets.map((s) => Date.parse(s.created_at)))
@@ -491,6 +493,7 @@ export default function ActiveWorkout({
           hideExercise
           bigTime
           goalSeconds={prefillFor(s.exercise_name).duration_seconds}
+          hold={isHold(s.exercise_name)}
           initial={s}
           onChange={(changes) => onUpdateSet(s, changes)}
         />
@@ -508,6 +511,7 @@ export default function ActiveWorkout({
       onRemove={onRemoveSets}
       onSplit={onSplitSet}
       isUnilateral={isUnilateral}
+      isHold={isHold}
       newestFirst={newestFirst}
     />
   );
@@ -595,6 +599,7 @@ export default function ActiveWorkout({
           onRemove={onRemoveSets}
           onSplit={onSplitSet}
           isUnilateral={isUnilateral}
+          isHold={isHold}
           hideNames
         />
         {fixing && earlier.length < logged.length && fixingEditor(fixing)}
@@ -951,6 +956,7 @@ export default function ActiveWorkout({
               onRemove={onRemoveSets}
               onSplit={onSplitSet}
               isUnilateral={isUnilateral}
+              isHold={isHold}
               hideNames
             />
             {anotherButton(o.name)}

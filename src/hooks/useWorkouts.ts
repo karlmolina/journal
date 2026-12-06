@@ -268,7 +268,9 @@ export default function useWorkouts(userId?: string) {
   );
 
   const start = useCallback(
-    async (planned?: PlanSessionRef) => {
+    // `changes` starts it with exercises already on it, like recommended
+    // ones picked instead of the plan.
+    async (planned?: PlanSessionRef, changes?: PlanChanges) => {
       if (state.current.active) return;
       const workout: Workout = {
         id: crypto.randomUUID(),
@@ -281,7 +283,7 @@ export default function useWorkouts(userId?: string) {
         plan_id: planned?.plan_id ?? null,
         plan_session: planned?.plan_session ?? null,
         supersets: null,
-        plan_changes: null,
+        plan_changes: changes ?? null,
         workout_sets: [],
       };
       setActive(workout);
@@ -294,6 +296,7 @@ export default function useWorkouts(userId?: string) {
         started_at: workout.started_at,
         plan_id: workout.plan_id,
         plan_session: workout.plan_session,
+        ...(changes && { plan_changes: changes }),
       });
       if (error) {
         setActive(null);

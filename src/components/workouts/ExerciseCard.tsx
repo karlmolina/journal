@@ -2,6 +2,8 @@ import { useState } from "react";
 import type { Exercise } from "../../hooks/useExercises";
 import { regionLabel } from "../../functions/bodyRegions";
 import ExerciseNote, { type ExerciseNotesProps } from "./ExerciseNote";
+import RateExercise from "./RateExercise";
+import type { ExerciseRating } from "../../hooks/useExerciseRatings";
 
 const CATEGORY_LABELS: Record<Exercise["category"], string> = {
   cardio: "Cardio",
@@ -21,6 +23,9 @@ interface ExerciseCardProps {
   onDelete?: () => void;
   // Start expanded, as on an exercise's own page.
   defaultOpen?: boolean;
+  // Your star rating of it and why.
+  rating?: ExerciseRating;
+  onRate?: (rating: number, reason: string) => Promise<boolean>;
 }
 
 export default function ExerciseCard({
@@ -30,6 +35,8 @@ export default function ExerciseCard({
   onEdit,
   onDelete,
   defaultOpen = false,
+  rating,
+  onRate,
 }: ExerciseCardProps) {
   const [open, setOpen] = useState(defaultOpen);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -51,6 +58,14 @@ export default function ExerciseCard({
       >
         <div className="flex items-start justify-between gap-3">
           <p className="text-lg font-bold leading-snug">{exercise.name}</p>
+          {rating && (
+            <span
+              className="ml-auto mt-1 shrink-0 text-sm font-bold text-warning"
+              aria-label={`You rated it ${rating.rating} of 5`}
+            >
+              {"★".repeat(rating.rating)}
+            </span>
+          )}
           <svg
             xmlns="http://www.w3.org/2000/svg"
             width="16"
@@ -117,6 +132,13 @@ export default function ExerciseCard({
             <p className="text-sm">
               <span className="font-bold">Equipment:</span> {exercise.equipment}
             </p>
+          )}
+          {onRate && (
+            <RateExercise
+              name={exercise.name}
+              rating={rating}
+              onRate={onRate}
+            />
           )}
           <ExerciseNote
             exercise={exercise.name}

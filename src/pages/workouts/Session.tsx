@@ -39,7 +39,12 @@ import {
   supersetLetter,
   supersetRuns,
   setsDone,
+  dislikedNames,
 } from "../../functions/planProgress";
+import { recommendExercises } from "../../functions/recommend";
+import Recommended from "../../components/workouts/Recommended";
+import useExerciseRatings from "../../hooks/useExerciseRatings";
+import { asPlanned } from "../../functions/planEditor";
 import { nameKey } from "../../functions/exerciseName";
 import { removeFromPlanDay, withoutExercise } from "../../functions/planEditor";
 import { queueDelete } from "../../functions/undoDelete";
@@ -258,6 +263,7 @@ export default function Session() {
   const notes = useExerciseNotes(userId);
   const { injuries } = useInjuries(userId);
   const exerciseNotes = { notes, injuries };
+  const { ratingOf } = useExerciseRatings(userId);
   // The form for a workout like yoga: "new", or the id of the one changed.
   const [activityForm, setActivityForm] = useDraft<string | null>(
     "activity",
@@ -479,6 +485,22 @@ export default function Session() {
     [byLowerName],
   );
 
+  // Exercises to pick instead of the plan (see recommendExercises).
+  const recommend = useCallback(
+    (count: number) =>
+      recommendExercises({
+        library: [...byLowerName.values()],
+        history,
+        lookup,
+        ratingOf,
+        disliked: dislikedNames(plans),
+        count,
+      }),
+    [byLowerName, history, lookup, ratingOf, plans],
+  );
+  const startRecommended = (picked: { exercise: Exercise }[]) =>
+    start(undefined, { added: picked.map((r) => asPlanned(r.exercise)) });
+
   // The numbers a new set starts with (see setPrefill), and a nudge up from
   // last time before an exercise's first set (see useProgression).
   const { prefillFor, progression } = useProgression(
@@ -595,7 +617,20 @@ export default function Session() {
             onPause={pause}
             onResume={resume}
             onElapsedChange={setElapsed}
-            onFinish={finish}
+            onFinish={(workoutNotes) => {
+              finish(workoutNotes);
+              // Back to the top of the page, where the finished workout
+              // and what's next now are.
+              requestAnimationFrame(() =>
+                scrollTo({
+                  top: 0,
+                  behavior: matchMedia("(prefers-reduced-motion: reduce)")
+                    .matches
+                    ? "auto"
+                    : "smooth",
+                }),
+              );
+            }}
             onDiscard={discard}
             onSupersetsChange={setSupersets}
             onPlanChange={setPlanChanges}
@@ -639,6 +674,9 @@ export default function Session() {
                 }
               />
               {!active && (
+                <Recommended recommend={recommend} onStart={startRecommended} />
+              )}
+              {!active && (
                 <button
                   type="button"
                   className="btn btn-ghost rounded-full font-bold self-center"
@@ -668,6 +706,11 @@ export default function Session() {
                 Or have AI plan your week
               </Link>
             </section>
+          )}
+          {!latestPlan && !active && (
+            <div className="mt-2">
+              <Recommended recommend={recommend} onStart={startRecommended} />
+            </div>
           )}
 
           {activityForm === "new" ? (

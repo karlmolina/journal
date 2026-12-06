@@ -18,6 +18,7 @@ import useExercises, {
 } from "../../hooks/useExercises";
 import useExerciseNotes from "../../hooks/useExerciseNotes";
 import useInjuries from "../../hooks/useInjuries";
+import useExerciseRatings from "../../hooks/useExerciseRatings";
 import { BODY_REGIONS } from "../../functions/bodyRegions";
 import { nameKey } from "../../functions/exerciseName";
 
@@ -41,6 +42,7 @@ export default function Library() {
   } = useExercises(user?.id);
   const notes = useExerciseNotes(user?.id);
   const { injuries } = useInjuries(user?.id);
+  const ratings = useExerciseRatings(user?.id);
   const navigate = useNavigate();
   // Filters live in the URL so other pages (e.g. the body map) can link here.
   const [params, setParams] = useSearchParams();
@@ -88,6 +90,8 @@ export default function Library() {
         onLog={() => navigate("/workouts", { state: { exercise: e.name } })}
         onEdit={() => setEditingId(e.id)}
         exerciseNotes={{ notes, injuries }}
+        rating={ratings.ratingOf(e.name)}
+        onRate={(rating, reason) => ratings.rate(e.name, rating, reason)}
         onDelete={
           e.user_id
             ? () => {
@@ -160,6 +164,9 @@ export default function Library() {
       {error && <ErrorBanner message={error} onDismiss={dismissError} />}
       {notes.error && (
         <ErrorBanner message={notes.error} onDismiss={notes.dismissError} />
+      )}
+      {ratings.error && (
+        <ErrorBanner message={ratings.error} onDismiss={ratings.dismissError} />
       )}
 
       <label className="flex items-center gap-2 h-12 rounded-3xl bg-base-content/8 px-4 focus-within:bg-base-content/10">

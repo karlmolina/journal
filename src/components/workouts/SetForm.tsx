@@ -29,15 +29,18 @@ const weightLabel = WEIGHT_UNIT === "lb" ? "lbs" : WEIGHT_UNIT;
 const text = (n: number | null | undefined) => (n == null ? "" : String(n));
 
 // "10 reps × 225.5 lbs", each number typed or turned on a scroll wheel by
-// dragging. `children` go at the end of the row.
+// dragging. `children` go at the end of the row. A hold (`noReps`) has no
+// reps, only the weight.
 export function RepsWeightFields({
   reps,
   weight,
   onReps,
   onWeight,
   big,
+  noReps,
   children,
 }: {
+  noReps?: boolean;
   reps: string;
   weight: string;
   onReps: (reps: string) => void;
@@ -61,24 +64,28 @@ export function RepsWeightFields({
   const unit = big ? bigUnitClass : unitClass;
   return (
     <div className="flex items-center gap-2">
-      <label className={unitFieldClass} {...dragReps.bind}>
-        <input
-          className={inputClass}
-          inputMode="numeric"
-          value={reps}
-          onChange={(e) => onReps(e.target.value)}
-          aria-label="Reps"
-        />
-        <span className={unit} aria-hidden>
-          reps
-        </span>
-      </label>
-      <span
-        className="text-base font-semibold text-base-content/45 dark:text-base-content/65"
-        aria-hidden
-      >
-        ×
-      </span>
+      {!noReps && (
+        <>
+          <label className={unitFieldClass} {...dragReps.bind}>
+            <input
+              className={inputClass}
+              inputMode="numeric"
+              value={reps}
+              onChange={(e) => onReps(e.target.value)}
+              aria-label="Reps"
+            />
+            <span className={unit} aria-hidden>
+              reps
+            </span>
+          </label>
+          <span
+            className="text-base font-semibold text-base-content/45 dark:text-base-content/65"
+            aria-hidden
+          >
+            ×
+          </span>
+        </>
+      )}
       <label className={unitFieldClass} {...dragWeight.bind}>
         <input
           className={inputClass}
@@ -164,6 +171,8 @@ interface SetFormProps {
   // goes between it and the rest of the form.
   bigTime?: boolean;
   goalSeconds?: number | null;
+  // A hold: timed, so there are no reps to fill in.
+  hold?: boolean;
   aboveFields?: React.ReactNode;
   onCancel?: () => void;
   // Editing a logged set: turn it into two, halving its time.
@@ -189,6 +198,7 @@ export default function SetForm({
   hideExercise,
   bigTime,
   goalSeconds,
+  hold,
   aboveFields,
   onCancel,
   onSplit,
@@ -241,14 +251,15 @@ export default function SetForm({
   );
   const showSide = side !== null || (isUnilateral?.(exercise) ?? false);
 
-  const parsedReps = /^\s*[1-9]\d*\s*$/.test(reps) ? Number(reps) : null;
+  const parsedReps =
+    !hold && /^\s*[1-9]\d*\s*$/.test(reps) ? Number(reps) : null;
   const parsedWeight = /^\s*\d+(\.\d+)?\s*$/.test(weight)
     ? Number(weight)
     : null;
   const parsedTime = parseClock(time);
   const parsedRest = parseClock(restTime);
   const invalid =
-    (reps.trim() !== "" && parsedReps === null) ||
+    (!hold && reps.trim() !== "" && parsedReps === null) ||
     (weight.trim() !== "" && parsedWeight === null) ||
     (time.trim() !== "" && parsedTime === null) ||
     (!!rest && restTime.trim() !== "" && parsedRest === null);
@@ -334,6 +345,7 @@ export default function SetForm({
         onReps={setReps}
         onWeight={setWeight}
         big={bigTime}
+        noReps={hold}
       >
         {!bigTime && (
           <input
