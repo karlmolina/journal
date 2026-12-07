@@ -39,13 +39,13 @@ import {
   setSetCount,
   editExercise,
   MAX_ROUNDS,
+  addToWorkout,
 } from "../../functions/planProgress";
 import { WEIGHT_UNIT } from "../../functions/workoutSets";
 import { queueDelete } from "../../functions/undoDelete";
 import {
   countSets,
   joinSupersets,
-  leaveSuperset,
   nextInSuperset,
   planSupersets,
   renameInSupersets,
@@ -263,17 +263,51 @@ export default function ActiveWorkout({
     };
   };
 
-  const supersetWith = (name: string) =>
-    supersetOf(name, supersets)?.filter((n) => !sameName(n, name));
-
   // The exercise picked before the last set, to go back to with it.
   // This workout's changes as they are now, for an undo a while later.
   const latestChanges = useRef(workout.plan_changes);
   latestChanges.current = workout.plan_changes;
   const pickedBefore = useRef<number | null>(null);
+  // Without a plan, every exercise done joins the list, like a plan's, so
+  // the superset button between two cards can link it to its neighbour. One
+  // already on the list gets a set more once it's past its count.
+  const joinList = (set: SetInput) => {
+    if (planned && !planned.free) return;
+    const name = set.exercise_name.trim();
+    if (!name) return;
+    const count = done(name, [...sets, set as WorkoutSet]);
+    const i = indexOf(name);
+    if (i === -1)
+      onPlanChange(
+        addToWorkout(workout.plan_changes, {
+          name,
+          sets: Math.max(count, 1),
+          reps:
+            set.reps != null
+              ? String(set.reps)
+              : set.duration_seconds
+                ? `${set.duration_seconds}s`
+                : "10",
+          rest_seconds: DEFAULT_REST,
+          notes: "",
+          ...(set.weight != null && { weight: set.weight }),
+        }),
+      );
+    else if (count > exercises[i].planned_sets && count <= MAX_ROUNDS) {
+      const group = groupOf(i);
+      onPlanChange(
+        setSetCount(
+          workout.plan_changes,
+          (group ? members(group) : [exercises[i]]).map((m) => m.index),
+          count,
+        ),
+      );
+    }
+  };
   const handleSave = (set: SetInput) => {
     pickedBefore.current = picked;
     onAddSet(set);
+    joinList(set);
     // Once the picked exercise has all its sets, or it's in a superset, go
     // back to following the plan, which moves through the superset.
     if (supersetOf(set.exercise_name, supersets)) setPicked(null);
@@ -450,13 +484,6 @@ export default function ActiveWorkout({
       progression={progression}
       afterSet={afterSet}
       sideFor={sideFor}
-      supersetWith={supersetWith}
-      onSuperset={(name, partner) =>
-        onSupersetsChange(joinSupersets(supersets, name, partner))
-      }
-      onLeaveSuperset={(name) =>
-        onSupersetsChange(leaveSuperset(supersets, name))
-      }
       lookup={lookup}
       exerciseNotes={exerciseNotes}
       onSave={handleSave}

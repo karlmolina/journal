@@ -437,40 +437,56 @@ describe("active workout", () => {
     });
   });
 
-  it("names the exercise and the set just done in the card without a plan", async () => {
+  it("puts an exercise done without a plan on the list, like a plan's", async () => {
     const user = userEvent.setup();
     const w = renderWorkout([], [], null, [], true);
     render(<w.Harness />);
 
     await user.type(screen.getByPlaceholderText(/Exercise/), "Curl");
     await doSet(user);
-    expect(screen.getByText("Just done · Curl")).toBeInTheDocument();
+    expect(w.workout().plan_changes?.added).toMatchObject([
+      { name: "Curl", sets: 1 },
+    ]);
+    // Its own card holds the set just done, like a plan's exercise.
+    expect(screen.getByText("Set 1 of 1")).toBeInTheDocument();
     await user.click(button("Rest"));
-    expect(screen.getAllByText("Resting").length).toBeGreaterThan(0);
-    expect(
-      screen
-        .getAllByText("Curl")
-        .some((el) => el.className.includes("text-4xl")),
-    ).toBe(true);
-  });
-
-  it("offers a new exercise instead of Change exercise without a plan", async () => {
-    const user = userEvent.setup();
-    const w = renderWorkout([], [], null, [], true);
-    render(<w.Harness />);
-
-    await user.type(screen.getByPlaceholderText(/Exercise/), "Curl");
-    await doSet(user);
-    await user.click(button("Rest"));
-    noButton("Change exercise");
-    await user.click(button("+ New exercise"));
+    // The rest goes on under a field for the next exercise.
+    expect(screen.getByText(/Resting/)).toBeInTheDocument();
     expect(screen.getByPlaceholderText(/Exercise/)).toHaveValue("");
     noButton("+ New exercise");
-    // The rest keeps going.
-    expect(screen.getByText(/Resting/)).toBeInTheDocument();
   });
 
-  it("opens the options of an exercise off the list from its title", async () => {
+  it("counts another set of an exercise on the list without a plan", async () => {
+    const user = userEvent.setup();
+    const w = renderWorkout([], [], null, [], true);
+    render(<w.Harness />);
+
+    await user.type(screen.getByPlaceholderText(/Exercise/), "Curl");
+    await doSet(user);
+    await user.click(button("Rest"));
+    await user.click(button("Start a set"));
+    await doSet(user);
+    expect(w.workout().plan_changes?.added).toHaveLength(1);
+    expect(w.sets()).toHaveLength(2);
+    expect(screen.getByText("Set 2 of 2")).toBeInTheDocument();
+  });
+
+  it("supersets two exercises without a plan with the button between them", async () => {
+    const user = userEvent.setup();
+    const w = renderWorkout([], [], null, [], true);
+    render(<w.Harness />);
+
+    await user.type(screen.getByPlaceholderText(/Exercise/), "Curl");
+    await doSet(user);
+    await user.click(button("Rest"));
+    await user.type(screen.getByPlaceholderText(/Exercise/), "Squat");
+    await doSet(user);
+    noButton("+ Superset with another exercise");
+    await user.click(button(/Tap to make them a superset/));
+    expect(w.workout().supersets).toEqual([["Curl", "Squat"]]);
+  });
+
+  it("opens the options of an exercise done without a plan from its card", async () => {
     const user = userEvent.setup();
     const w = renderWorkout([], [], null, [], true);
     render(<w.Harness />);
@@ -479,11 +495,6 @@ describe("active workout", () => {
     await doSet(user);
     await user.click(button("Rest"));
     await user.click(button("Curl options"));
-
-    expect(w.onAddExercise.mock.calls[0][0]).toMatchObject({
-      name: "Curl",
-      sets: 2,
-    });
     expect(
       await screen.findByRole("dialog", { name: "Curl options" }),
     ).toBeInTheDocument();
