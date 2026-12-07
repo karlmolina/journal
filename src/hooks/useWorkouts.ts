@@ -251,7 +251,11 @@ export default function useWorkouts(userId?: string) {
       const prev = state.current.active;
       if (!prev) return;
       const next = { ...prev, ...changes };
-      setActive(next.ended_at ? null : next);
+      // On top of the latest state, not `prev`: a set saved in the same
+      // moment (an exercise joining the list as its set is saved) stays.
+      setActive((w) =>
+        next.ended_at ? null : w && w.id === prev.id ? { ...w, ...changes } : w,
+      );
       if (next.ended_at) setHistory((h) => [next, ...h]);
       setError(null);
       const { error } = await supabase

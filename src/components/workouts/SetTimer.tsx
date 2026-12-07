@@ -18,7 +18,6 @@ import ExerciseHowTo from "./ExerciseHowTo";
 import ExerciseNote, { type ExerciseNotesProps } from "./ExerciseNote";
 import ExerciseHeader, { PlanLines } from "./ExerciseHeader";
 import RestStartButton, { primaryClass } from "./RestStartButton";
-import SupersetControl from "./SupersetControl";
 import ProgressionNudge, { type ProgressionChoice } from "./ProgressionNudge";
 import {
   readSaved,
@@ -76,10 +75,6 @@ interface SetTimerProps {
   };
   // The side to do next for one-side-at-a-time exercises, otherwise null.
   sideFor: (exercise: string) => Side | null;
-  // The other exercises in this one's superset, if it's in one.
-  supersetWith: (exercise: string) => string[] | undefined;
-  onSuperset: (exercise: string, partner: string) => void;
-  onLeaveSuperset: (exercise: string) => void;
   // The library entry for an exercise, to show how it's done.
   lookup?: (exercise: string) => Exercise | undefined;
   // Your own notes on exercises.
@@ -146,9 +141,6 @@ export default function SetTimer({
   progression,
   afterSet,
   sideFor,
-  supersetWith,
-  onSuperset,
-  onLeaveSuperset,
   lookup,
   exerciseNotes,
   onSave,
@@ -714,6 +706,10 @@ export default function SetTimer({
     );
   }
 
+  // Resting with no exercise named (the one just done is on the list, with
+  // its own Start a set): a field for the next one, the rest still going.
+  if (state.phase === "resting" && !restInCard && !name.trim())
+    setState({ phase: "ready", rest: state.rest, editing: true });
   if (state.phase === "resting") {
     const goal = state.rest.target;
     // The rest's clock, in the set clock's place; the start button under it
@@ -804,7 +800,6 @@ export default function SetTimer({
           <ExerciseHowTo exercise={lookup?.(name)} />
           {exerciseNotes && name.trim() && (
             <ExerciseNote
-              // Prefixed: the superset control below is keyed by the name too.
               key={`note:${name.trim().toLowerCase()}`}
               exercise={name}
               regions={lookup?.(name)?.body_regions ?? []}
@@ -824,14 +819,6 @@ export default function SetTimer({
       >
         {startLabel}
       </button>
-      <SupersetControl
-        key={name.trim().toLowerCase()}
-        exercise={name.trim()}
-        partners={name.trim() ? supersetWith(name) : undefined}
-        suggestions={suggestions}
-        onSuperset={(partner) => onSuperset(name.trim(), partner)}
-        onLeave={() => onLeaveSuperset(name.trim())}
-      />
       <button
         type="button"
         className="btn btn-ghost btn-sm rounded-full font-semibold text-base-content/55 dark:text-base-content/75 self-center"
