@@ -7,6 +7,7 @@ import { today, type Injury } from "../hooks/useInjuries";
 import type {
   PlannedExercise,
   PlannedSession,
+  PlanNote,
   PlanRequest,
   WorkoutPlan,
 } from "../hooks/useWorkoutPlans";
@@ -177,8 +178,12 @@ export function buildPlanPrompt({
           `${REVISING}\n\n${planToText(currentPlan)}`,
           ...(currentPlan.notes?.length
             ? [
-                `My notes on this plan (what I like and don't):\n${currentPlan.notes
-                  .map((n) => `- ${n.text.replace(/\s+/g, " ").trim()}`)
+                `My notes on this plan (what I like and don't):\n${[
+                  ...currentPlan.notes,
+                ]
+                  // Whole-plan notes first, then each day's in order.
+                  .sort((a, b) => (a.day ?? -1) - (b.day ?? -1))
+                  .map(noteLine)
                   .join("\n")}`,
               ]
             : []),
@@ -198,6 +203,12 @@ export function buildPlanPrompt({
   ].join("\n\n");
 }
 
+// A note as a prompt line; a note on one day says which.
+function noteLine(n: PlanNote) {
+  const text = n.text.replace(/\s+/g, " ").trim();
+  return `- ${n.day != null ? `${dayLabel(n.day)}: ` : ""}${text}`;
+}
+
 // The plan's exercises you marked as not liked.
 export const planDisliked = (plan: Plan) => [
   ...new Set(
@@ -209,7 +220,8 @@ export const planDisliked = (plan: Plan) => [
 ];
 
 export type ImportResult =
-  { ok: true; plan: Plan } | { ok: false; errors: string[] };
+  | { ok: true; plan: Plan }
+  | { ok: false; errors: string[] };
 
 // The plan inside the reply: the code block that has "##" sessions, or the
 // whole reply when the bot left out the fences.
@@ -280,7 +292,7 @@ export function parsePlanReply(reply: string): ImportResult {
       let name = fields[0] ?? "";
       let superset = "";
       let unilateral = false;
-      for (let tag; (tag = name.match(/^\[([^\]]*)\]\s*/));) {
+      for (let tag; (tag = name.match(/^\[([^\]]*)\]\s*/)); ) {
         const t = tag[1].trim().toUpperCase();
         if (t === "1") unilateral = true;
         else if (/^[A-Z]$/.test(t)) superset = t;

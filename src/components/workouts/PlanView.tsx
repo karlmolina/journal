@@ -2,6 +2,7 @@ import { useState } from "react";
 import useDraft from "../../hooks/useDraft";
 import SupersetGroup from "./SupersetGroup";
 import AddPlanExercise from "./AddPlanExercise";
+import PlanNotes from "./PlanNotes";
 import type { PlannedExercise, WorkoutPlan } from "../../hooks/useWorkoutPlans";
 import type { Workout } from "../../hooks/useWorkouts";
 import {
@@ -107,6 +108,8 @@ export default function PlanView({
   onMove,
   onSetRounds,
   onDislike,
+  onAddNote,
+  onRemoveNote,
   onEdit,
 }: {
   plan: WorkoutPlan;
@@ -128,6 +131,10 @@ export default function PlanView({
   onSetRounds: (session: number, indexes: number[], rounds: number) => void;
   // Marks an exercise as not liked, for the next plan to replace, or not.
   onDislike?: (session: number, index: number, disliked: boolean) => void;
+  // Comments on one plan day, which go into the prompt when it's changed.
+  onAddNote?: (session: number, text: string) => Promise<boolean>;
+  // The note's index in the plan's notes.
+  onRemoveNote?: (index: number) => void;
   // Opens the plan editor.
   onEdit: () => void;
 }) {
@@ -135,6 +142,12 @@ export default function PlanView({
   // The day whose add-exercise form is open.
   const [adding, setAdding] = useDraft<number | null>(
     `plan-add:${plan.id}`,
+    "day",
+    null,
+  );
+  // The day whose comment form is open.
+  const [commenting, setCommenting] = useDraft<number | null>(
+    `plan-comment:${plan.id}`,
     "day",
     null,
   );
@@ -315,6 +328,17 @@ export default function PlanView({
                 </li>
               ))}
             </ol>
+            {onAddNote && onRemoveNote && (
+              <PlanNotes
+                planId={plan.id}
+                notes={plan.plan.notes ?? []}
+                day={i}
+                open={commenting === i}
+                setOpen={(open) => setCommenting(open ? i : null)}
+                onAdd={(text) => onAddNote(i, text)}
+                onRemove={onRemoveNote}
+              />
+            )}
             {adding === i ? (
               <div className="mt-2">
                 <AddPlanExercise
@@ -333,10 +357,23 @@ export default function PlanView({
                   onClick={() => {
                     setAdding(i);
                     setOrdering(null);
+                    setCommenting(null);
                   }}
                 >
                   + Add exercise
                 </button>
+                {onAddNote && commenting !== i && (
+                  <button
+                    type="button"
+                    className={dayActionClass}
+                    onClick={() => {
+                      setCommenting(i);
+                      setOrdering(null);
+                    }}
+                  >
+                    + Comment
+                  </button>
+                )}
                 {s.exercises.length > 1 && (
                   <button
                     type="button"
