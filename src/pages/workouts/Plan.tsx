@@ -243,11 +243,16 @@ export default function Plan() {
     );
   };
 
-  const handleAddNote = (plan: WorkoutPlan, text: string) => {
+  const handleAddNote = (plan: WorkoutPlan, text: string, day?: number) => {
     const now = latestPlans.current.find((p) => p.id === plan.id) ?? plan;
+    const note = {
+      text,
+      at: new Date().toISOString(),
+      ...(day != null ? { day } : {}),
+    };
     return saveNotes(
       now,
-      [...(now.plan.notes ?? []), { text, at: new Date().toISOString() }],
+      [...(now.plan.notes ?? []), note],
       "Couldn't save that note.",
     );
   };
@@ -262,7 +267,7 @@ export default function Plan() {
       "Couldn't delete that note.",
     );
     queueDelete({
-      message: "Note deleted",
+      message: removed.day != null ? "Comment deleted" : "Note deleted",
       rows: [],
       // Already saved; undo puts it back.
       commit: () => Promise.resolve({ error: null }),
@@ -520,6 +525,8 @@ export default function Plan() {
         <>
           <PlanView
             onEdit={() => setEditingId(selected.id)}
+            onAddNote={(day, text) => handleAddNote(selected, text, day)}
+            onRemoveNote={(index) => handleRemoveNote(selected, index)}
             plan={selected}
             next={nextSessionIndex(selected, plans, history)}
             inProgress={active !== null}

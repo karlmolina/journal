@@ -100,6 +100,26 @@ describe("exercises you don't like", () => {
       "Don't use these, I don't like them: Leg extension",
     );
   });
+
+  it("sends comments on days with the day they're about", () => {
+    const text = prompt(
+      plan(
+        "p",
+        "2026-12-01",
+        {},
+        {
+          notes: [
+            { text: "Knee felt off\non lunges", at: "2026-12-03", day: 1 },
+            { text: "Too long", at: "2026-12-02", day: 0 },
+            { text: "Love the holds", at: "2026-12-04" },
+          ],
+        },
+      ).plan,
+    );
+    expect(text).toContain(
+      "My notes on this plan (what I like and don't):\n- Love the holds\n- Day 1: Too long\n- Day 2: Knee felt off on lunges",
+    );
+  });
 });
 
 describe("taking an exercise out of the plan mid-workout", () => {

@@ -38,6 +38,8 @@ export interface PlanNote {
   text: string;
   // When it was written, ISO.
   at: string;
+  // The plan day (session index) it's about; missing for the whole plan.
+  day?: number;
 }
 
 export interface WorkoutPlan {
