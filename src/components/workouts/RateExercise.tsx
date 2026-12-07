@@ -8,12 +8,15 @@ export default function RateExercise({
   rating,
   onRate,
   compact = false,
+  flat = false,
 }: {
   name: string;
   rating?: ExerciseRating;
   onRate: (rating: number, reason: string) => Promise<boolean>;
   // Mid-workout: the why field shows only once there's something to say.
   compact?: boolean;
+  // Sits in a card of its own already: no background.
+  flat?: boolean;
 }) {
   const scope = `rate:${name.trim().toLowerCase()}`;
   const [stars, setStars] = useDraft(scope, "stars", rating?.rating ?? 0);
@@ -27,7 +30,13 @@ export default function RateExercise({
   };
 
   return (
-    <div className="flex flex-col gap-2 rounded-xl bg-base-content/5 dark:bg-base-content/8 p-3">
+    <div
+      className={`flex flex-col gap-2 ${
+        flat
+          ? "px-4 py-3"
+          : "rounded-xl bg-base-content/5 dark:bg-base-content/8 p-3"
+      }`}
+    >
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm font-bold">Your rating</p>
         <div className="flex" role="radiogroup" aria-label="Your rating">
