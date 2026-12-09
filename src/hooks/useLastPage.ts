@@ -6,7 +6,7 @@ export const LAST_PAGE_KEY = "journal_last_page";
 export const LAST_OPEN_DAY_KEY = "journal_last_open_day";
 
 // Pages worth coming back to; sign-in and the root redirect are not.
-const SAVED = /^\/(journal|workouts|sleep|meals|invites)(\/|$|\?)/;
+const SAVED = /^\/(journal|workouts|sleep|goals|meals|invites)(\/|$|\?)/;
 
 // A day starts at 4 AM, so opening the app after midnight before bed still
 // counts as the evening before.
