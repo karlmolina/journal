@@ -36,6 +36,10 @@ const Plan = React.lazy(workoutPages.plan);
 const sleepPage = () => import("./pages/Sleep");
 const Sleep = React.lazy(sleepPage);
 
+// Goals too.
+const goalsPage = () => import("./pages/Goals");
+const Goals = React.lazy(goalsPage);
+
 // So are meals, with their own tabs like workouts.
 const mealPages = {
   shell: () => import("./pages/Meals"),
@@ -56,6 +60,7 @@ const prefetchPages = () =>
   [
     ...Object.values(workoutPages),
     sleepPage,
+    goalsPage,
     ...Object.values(mealPages),
   ].forEach((load) => load().catch(() => {}));
 if ("requestIdleCallback" in window)
@@ -113,6 +118,16 @@ ReactDOM.createRoot(document.getElementById("root")!, {
                   <MembersOnly>
                     <Suspense fallback={null}>
                       <Sleep />
+                    </Suspense>
+                  </MembersOnly>
+                }
+              />
+              <Route
+                path="/goals"
+                element={
+                  <MembersOnly>
+                    <Suspense fallback={null}>
+                      <Goals />
                     </Suspense>
                   </MembersOnly>
                 }

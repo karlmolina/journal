@@ -140,6 +140,17 @@ const SECTIONS = [
     icon: <path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11Z" />,
   },
   {
+    to: "/goals",
+    label: "Goals",
+    icon: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <circle cx="12" cy="12" r="5" />
+        <circle cx="12" cy="12" r="1" />
+      </>
+    ),
+  },
+  {
     to: "/meals",
     label: "Meals",
     icon: (
@@ -152,7 +163,7 @@ const SECTIONS = [
   },
 ];
 
-// Switches between the journal, workouts, sleep and meals. Icons only on narrow
+// Switches between the journal, workouts, sleep, goals and meals. Icons only on narrow
 // screens so the title and both menus still fit on one row.
 function SectionTabs() {
   return (
@@ -163,7 +174,7 @@ function SectionTabs() {
           to={to}
           aria-label={label}
           className={({ isActive }) =>
-            `flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-sm font-bold transition sm:px-3 ${
+            `flex items-center gap-1.5 rounded-full px-1.5 py-1.5 text-sm font-bold transition min-[400px]:px-2.5 sm:px-3 ${
               isActive
                 ? "bg-base-100 shadow-sm"
                 : "text-base-content/60 dark:text-base-content/80 hover:text-base-content dark:hover:text-base-content"
