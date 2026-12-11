@@ -621,13 +621,13 @@ export default function ActiveWorkout({
         <span>{status}</span>
       </p>
     );
-    // Its sets so far, the one just stopped last and fixable.
-    const earlier = logged.filter((s) => s.id !== fixing?.id);
+    // Its sets so far, the one just stopped among them (its row follows
+    // the edits below as they save) and fixable under the list.
     const loggedSets = logged.length > 0 && (
       <div className="flex flex-col gap-2">
         {/* Mounted from the first set, so the sets that join it ease in. */}
         <SetList
-          sets={earlier}
+          sets={logged}
           suggestions={suggestions}
           onUpdate={onUpdateSet}
           onRemove={onRemoveSets}
@@ -636,7 +636,9 @@ export default function ActiveWorkout({
           isHold={isHold}
           hideNames
         />
-        {fixing && earlier.length < logged.length && fixingEditor(fixing)}
+        {fixing &&
+          logged.some((s) => s.id === fixing.id) &&
+          fixingEditor(fixing)}
       </div>
     );
     const group = groupOf(i);
@@ -1342,13 +1344,9 @@ export default function ActiveWorkout({
           </section>
           {/* Not mid-set: the timer stays with the set it's timing. */}
           {adding ? addForm : !setBusy && addButton}
-          {sets.length > (fixing ? 1 : 0) && (
-            <section className={cardClass}>
-              {setList(
-                sets.filter((s) => s !== fixing),
-                true,
-              )}
-            </section>
+          {/* The set just stopped shows here too, following its edits. */}
+          {sets.length > 0 && (
+            <section className={cardClass}>{setList(sets, true)}</section>
           )}
         </>
       )}

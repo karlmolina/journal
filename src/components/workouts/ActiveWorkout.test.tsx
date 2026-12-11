@@ -50,6 +50,29 @@ describe("active workout", () => {
     expect(screen.getAllByText("Resting").length).toBeGreaterThan(0);
   });
 
+  it("lists a finished set right away and follows its edits", async () => {
+    const user = userEvent.setup();
+    const w = renderWorkout([exercise("Squat", { sets: 3 })]);
+    render(<w.Harness />);
+
+    await doSet(user);
+
+    // In the list of done sets as soon as it's finished.
+    expect(button(/Edit set 1 of Squat: 8 reps/)).toBeInTheDocument();
+
+    // Fixing it in the Just done fields changes that row too.
+    const reps = screen.getByRole("textbox", { name: "Reps" });
+    fireEvent.change(reps, { target: { value: "10" } });
+    // (It saves a moment after typing stops.)
+    expect(
+      await screen.findByRole(
+        "button",
+        { name: /Edit set 1 of Squat: 10 reps/ },
+        { timeout: 2000 },
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("goes back to the running set with Back to the set", async () => {
     const user = userEvent.setup();
     const w = renderWorkout([exercise("Squat", { sets: 2 })]);
