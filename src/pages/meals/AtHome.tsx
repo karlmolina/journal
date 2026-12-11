@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
 import Chip from "../../components/Chip";
 import { labelClass, mutedClass } from "../../components/meals/MealParts";
@@ -14,8 +14,33 @@ import {
   mealsUsing,
   parseKitchenText,
   dateLabel,
+  keptIn,
+  KEPT,
+  KEPT_LABELS,
   type KitchenItem,
 } from "../../functions/kitchen";
+
+function Icon({ children }: { children: React.ReactNode }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width={18}
+      height={18}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
+const rowIconClass =
+  "btn btn-sm btn-ghost btn-circle shrink-0 text-base-content/60 dark:text-base-content/75";
 
 const QUICK_DATES: [string, number][] = [
   ["Today", 0],
@@ -74,22 +99,54 @@ function HomeRow({
 
   return (
     <li className="rounded-2xl bg-base-content/5 dark:bg-base-content/9">
-      <button
-        type="button"
-        className="flex w-full items-center gap-2 px-3 py-2.5 text-left"
-        onClick={() => onOpen(!open)}
-        aria-expanded={open}
-      >
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-bold">{item.name}</span>
-          {item.amount && (
-            <span className="block text-sm font-medium text-base-content/60 dark:text-base-content/75">
-              {item.amount}
-            </span>
-          )}
-        </span>
-        <DateBadge useBy={item.use_by} today={today} />
-      </button>
+      <div className="flex items-center pr-1.5">
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 items-center gap-2 py-2.5 pl-3 pr-1 text-left"
+          onClick={() => onOpen(!open)}
+          aria-expanded={open}
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-bold">{item.name}</span>
+            {item.amount && (
+              <span className="block text-sm font-medium text-base-content/60 dark:text-base-content/75">
+                {item.amount}
+              </span>
+            )}
+          </span>
+          <DateBadge useBy={item.use_by} today={today} />
+        </button>
+        {!open && (
+          <>
+            <button
+              type="button"
+              className={rowIconClass}
+              aria-label={`Used up ${item.name}`}
+              title="Used it up"
+              onClick={() =>
+                removeKitchenItems([item.id], `Used up ${item.name}`)
+              }
+            >
+              <Icon>
+                <path d="M20 6 9 17l-5-5" />
+              </Icon>
+            </button>
+            <button
+              type="button"
+              className={rowIconClass}
+              aria-label={`Out of ${item.name}, buy more`}
+              title="Out, buy more"
+              onClick={() => save({ place: "buy", use_by: null })}
+            >
+              <Icon>
+                <circle cx="9" cy="20" r="1.3" />
+                <circle cx="18" cy="20" r="1.3" />
+                <path d="M2.5 3.5h3l2.6 11.4a1.5 1.5 0 0 0 1.5 1.1h8.2a1.5 1.5 0 0 0 1.5-1.1L21 7.5H6.4" />
+              </Icon>
+            </button>
+          </>
+        )}
+      </div>
       {using.length > 0 && !open && (
         <p className="-mt-1 px-3 pb-2.5 text-sm font-medium text-base-content/60 dark:text-base-content/75">
           Use in{" "}
@@ -149,6 +206,20 @@ function HomeRow({
               aria-label="Use-by date"
             />
           </div>
+          <div className="flex flex-col gap-1">
+            <span className={labelClass}>Kept in</span>
+            <div className="flex flex-wrap gap-1.5">
+              {KEPT.map((k) => (
+                <Chip
+                  key={k}
+                  selected={keptIn(item) === k}
+                  onClick={() => save({ kept: k })}
+                >
+                  {KEPT_LABELS[k]}
+                </Chip>
+              ))}
+            </div>
+          </div>
           {using.length > 0 && (
             <p className={mutedClass}>
               Use in {using.map((m) => m.name).join(", ")}
@@ -196,6 +267,12 @@ export default function AtHome() {
   const { kitchen, meals, plan, loading, addKitchenItems } = useMealsData();
   const [text, setText] = useDraft("home-add", "text", "");
   const [openId, setOpenId] = useState<string | null>(null);
+  // Group the list by use-by date, or by where things are kept.
+  const [groupBy, setGroupBy] = useDraft<"date" | "kept">(
+    "home-view",
+    "groupBy",
+    "date",
+  );
   const today = localDate();
 
   const home = kitchen.filter((k) => k.place === "home");
@@ -284,17 +361,49 @@ export default function AtHome() {
         )
       ) : (
         <>
-          {list("Use soon", soon)}
-          {soon.length > 0 && (
-            <Link
-              to="/meals"
-              className="btn rounded-full font-bold bg-base-content/8 border-0 shadow-none"
+          <div
+            className="flex items-center gap-1.5 px-1"
+            role="group"
+            aria-label="Group by"
+          >
+            <span className={`mr-1 ${mutedClass}`}>Group by</span>
+            <Chip
+              selected={groupBy === "date"}
+              onClick={() => setGroupBy("date")}
             >
-              Find meals that use them
-            </Link>
+              Use by
+            </Chip>
+            <Chip
+              selected={groupBy === "kept"}
+              onClick={() => setGroupBy("kept")}
+            >
+              Fridge or not
+            </Chip>
+          </div>
+          {groupBy === "kept" ? (
+            KEPT.map((k) => (
+              <Fragment key={k}>
+                {list(
+                  KEPT_LABELS[k],
+                  home.filter((i) => keptIn(i) === k),
+                )}
+              </Fragment>
+            ))
+          ) : (
+            <>
+              {list("Use soon", soon)}
+              {soon.length > 0 && (
+                <Link
+                  to="/meals"
+                  className="btn rounded-full font-bold bg-base-content/8 border-0 shadow-none"
+                >
+                  Find meals that use them
+                </Link>
+              )}
+              {list("Later", later)}
+              {list("No date", undated)}
+            </>
           )}
-          {list("Later", later)}
-          {list("No date", undated)}
         </>
       )}
     </div>

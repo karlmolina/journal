@@ -26,6 +26,8 @@ export const AISLES = [
 ] as const;
 export type Aisle = (typeof AISLES)[number];
 
+import { amountsIn, unitChoices } from "./units";
+
 // Unit spellings, each mapped to the one the app shows.
 const UNITS: Record<string, string> = {
   cup: "cup",
@@ -313,7 +315,11 @@ export interface GroceryItem {
   item: string;
   aisle: Aisle;
   // One amount per unit, like ["2 cups", "3 tbsp"]; empty for "to taste".
+  // Shown in the unit picked for this food, where it converts.
   amounts: string[];
+  // The unit picked for this food, and the ones it could be shown in.
+  unit?: string;
+  unitChoices: string[];
   // Which planned meals use it.
   meals: string[];
   staple: boolean;
@@ -323,6 +329,8 @@ export interface GroceryItem {
 // same item merged across meals and amounts added up per unit.
 export function groceryList(
   planned: { name: string; factor: number; ingredients: Ingredient[] }[],
+  // Unit picked per food (by itemKey), like { "coconut milk": "can" }.
+  units: Record<string, string> = {},
 ) {
   const byKey = new Map<
     string,
@@ -356,7 +364,13 @@ export function groceryList(
     key,
     item: e.item.charAt(0).toUpperCase() + e.item.slice(1),
     aisle: e.aisle,
-    amounts: [...e.units].map(([unit, qty]) => amountText(qty, unit)),
+    amounts: amountsIn([...e.units], units[key]),
+    unit: units[key],
+    unitChoices:
+      [...e.units]
+        .filter(([, qty]) => qty !== null)
+        .map(([unit]) => unitChoices(unit))
+        .find((c) => c.length > 0) ?? [],
     meals: [...e.meals],
     staple: isStaple(e.item),
   }));

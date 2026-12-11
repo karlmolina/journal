@@ -53,6 +53,17 @@ export default function Library() {
               <Link to={`/meals/library/${m.id}`} className="min-w-0 flex-1">
                 <span className="block truncate font-bold">{m.name}</span>
                 <span className="block text-sm font-medium text-base-content/60 dark:text-base-content/75">
+                  {m.rating ? (
+                    <span
+                      className="text-warning"
+                      aria-label={`${m.rating} ${m.rating === 1 ? "star" : "stars"}`}
+                    >
+                      {"★".repeat(m.rating)}
+                      <span className="text-base-content/20 dark:text-base-content/35">
+                        {"★".repeat(5 - m.rating)}
+                      </span>{" "}
+                    </span>
+                  ) : null}
                   {hasRecipe(m)
                     ? [
                         `Serves ${m.servings}`,

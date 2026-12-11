@@ -17,6 +17,8 @@ export interface Meal {
   ingredients: Ingredient[];
   steps: string[];
   source_url: string | null;
+  // 1 to 5 stars; null (or missing, in older caches) for not rated.
+  rating?: number | null;
   created_at: string;
 }
 
@@ -32,18 +34,21 @@ export interface MealSettings {
   diets: string[];
   diet_notes: string;
   checked_groceries: string[];
+  // Unit picked per food (by itemKey), like { "coconut milk": "can" }.
+  units: Record<string, string>;
 }
 
 const DEFAULT_SETTINGS: MealSettings = {
   diets: [],
   diet_notes: "",
   checked_groceries: [],
+  units: {},
 };
 
 export const DEFAULT_SERVINGS = 2;
 
 const MEAL_COLUMNS =
-  "id, name, servings, total_minutes, ingredients, steps, source_url, created_at";
+  "id, name, servings, total_minutes, ingredients, steps, source_url, rating, created_at";
 
 interface Cached {
   meals: Meal[];
@@ -53,12 +58,13 @@ interface Cached {
   kitchen: KitchenItem[];
 }
 
-const KITCHEN_COLUMNS = "id, name, amount, aisle, place, use_by, created_at";
+const KITCHEN_COLUMNS =
+  "id, name, amount, aisle, place, use_by, kept, created_at";
 
 // The fields of a kitchen item you can change.
 export type KitchenFields = Pick<
   KitchenItem,
-  "name" | "amount" | "aisle" | "place" | "use_by"
+  "name" | "amount" | "aisle" | "place" | "use_by" | "kept"
 >;
 
 const CACHE_KEY = "meals";
@@ -69,6 +75,14 @@ const EMPTY: Cached = {
   settings: DEFAULT_SETTINGS,
   kitchen: [],
 };
+
+// Caches from before the kitchen list have no `kitchen`, and ones from
+// before units no `settings.units`.
+const withDefaults = (c: Cached): Cached => ({
+  ...EMPTY,
+  ...c,
+  settings: { ...DEFAULT_SETTINGS, ...c.settings },
+});
 
 const sortKitchen = (items: KitchenItem[]) => [...items].sort(byUseBy);
 
@@ -82,9 +96,8 @@ const byAdded = (plan: PlannedMeal[]) =>
 // loaded together since every page of the tab needs them.
 export default function useMeals(userId?: string) {
   const [data, setData] = useState<Cached>(() =>
-    // Caches from before the kitchen list have no `kitchen`.
     userId
-      ? { ...EMPTY, ...readUserCache<Cached>(CACHE_KEY, userId, EMPTY) }
+      ? withDefaults(readUserCache<Cached>(CACHE_KEY, userId, EMPTY))
       : EMPTY,
   );
   const [loading, setLoading] = useState(true);
@@ -114,7 +127,7 @@ export default function useMeals(userId?: string) {
         .order("created_at"),
       supabase
         .from("meal_settings")
-        .select("diets, diet_notes, checked_groceries")
+        .select("diets, diet_notes, checked_groceries, units")
         .maybeSingle(),
       supabase.from("kitchen_items").select(KITCHEN_COLUMNS),
     ]);
@@ -132,7 +145,10 @@ export default function useMeals(userId?: string) {
       plan: (plan.data as PlannedMeal[])
         .filter(notDeleted("meal_plan"))
         .filter((p) => ids.has(p.meal_id)),
-      settings: (settings.data as MealSettings | null) ?? DEFAULT_SETTINGS,
+      settings: {
+        ...DEFAULT_SETTINGS,
+        ...(settings.data as MealSettings | null),
+      },
       kitchen: kitchen.error
         ? d.kitchen
         : sortKitchen(
@@ -385,6 +401,18 @@ export default function useMeals(userId?: string) {
     [userId, fail],
   );
 
+  // Show a food in another unit everywhere (null goes back to the
+  // recipe's own units).
+  const setUnit = useCallback(
+    (key: string, unit: string | null) => {
+      const units = { ...latest.current.settings.units };
+      if (unit) units[key] = unit;
+      else delete units[key];
+      return saveSettings({ units });
+    },
+    [saveSettings],
+  );
+
   // New kitchen items, like a grocery you typed in or food put away.
   const addKitchenItems = useCallback(
     async (fields: KitchenFields[]) => {
@@ -499,6 +527,7 @@ export default function useMeals(userId?: string) {
     removeFromPlan,
     importRecipes,
     saveSettings,
+    setUnit,
     addKitchenItems,
     updateKitchenItems,
     removeKitchenItems,

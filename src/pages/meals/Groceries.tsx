@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { mutedClass } from "../../components/meals/MealParts";
+import { UnitPicker, mutedClass } from "../../components/meals/MealParts";
 import { fieldClass } from "../../components/styles";
 import useDraft, { clearDraft } from "../../hooks/useDraft";
 import { useMealsData, type KitchenFields } from "../../hooks/useMeals";
@@ -42,68 +42,97 @@ function GroceryRow({
   // For food at home: put it on the list anyway, to get more.
   onBuy?: () => void;
 }) {
+  const { setUnit } = useMealsData();
+  const [picking, setPicking] = useState(false);
+  const canPick = item.unitChoices.length > 0;
   return (
-    <li className="flex items-center gap-1">
-      <label
-        className={`flex min-w-0 flex-1 items-start gap-3 rounded-xl px-2 py-2 transition ${
-          onToggle ? "cursor-pointer hover:bg-base-content/5" : ""
-        }`}
-      >
-        {onToggle && (
-          <input
-            type="checkbox"
-            className="checkbox checkbox-sm checkbox-primary mt-0.5 rounded-md"
-            checked={checked}
-            onChange={onToggle}
-          />
-        )}
-        <span
-          className={`min-w-0 flex-1 ${checked ? "text-base-content/40 line-through" : ""}`}
+    <li className="flex flex-col">
+      <div className="flex items-center gap-1">
+        <label
+          className={`flex min-w-0 flex-1 items-start gap-3 rounded-xl px-2 py-2 transition ${
+            onToggle ? "cursor-pointer hover:bg-base-content/5" : ""
+          }`}
         >
-          <span className="flex items-baseline justify-between gap-2">
-            <span className="font-semibold">{item.item}</span>
-            {item.amounts.length > 0 && (
-              <span className="shrink-0 text-right font-bold tabular-nums">
-                {item.amounts.join(" + ")}
+          {onToggle && (
+            <input
+              type="checkbox"
+              className="checkbox checkbox-sm checkbox-primary mt-0.5 rounded-md"
+              checked={checked}
+              onChange={onToggle}
+            />
+          )}
+          <span
+            className={`min-w-0 flex-1 ${checked ? "text-base-content/40 line-through" : ""}`}
+          >
+            <span className="flex items-baseline justify-between gap-2">
+              <span className="font-semibold">{item.item}</span>
+              {item.amounts.length > 0 &&
+                (canPick ? (
+                  <button
+                    type="button"
+                    className="shrink-0 text-right font-bold tabular-nums underline decoration-dotted decoration-base-content/35 underline-offset-4"
+                    aria-expanded={picking}
+                    aria-label={`${item.amounts.join(" + ")}, change unit`}
+                    onClick={() => setPicking((p) => !p)}
+                  >
+                    {item.amounts.join(" + ")}
+                  </button>
+                ) : (
+                  <span className="shrink-0 text-right font-bold tabular-nums">
+                    {item.amounts.join(" + ")}
+                  </span>
+                ))}
+            </span>
+            {(item.meals.length > 1 || item.have) && (
+              <span className="block text-xs font-medium text-base-content/50 dark:text-base-content/70">
+                {item.have ?? item.meals.join(", ")}
               </span>
             )}
           </span>
-          {(item.meals.length > 1 || item.have) && (
-            <span className="block text-xs font-medium text-base-content/50 dark:text-base-content/70">
-              {item.have ?? item.meals.join(", ")}
-            </span>
-          )}
-        </span>
-      </label>
-      {onBuy && (
-        <button
-          type="button"
-          className="btn btn-sm rounded-full font-bold bg-base-content/8 border-0 shadow-none"
-          onClick={onBuy}
-        >
-          + Buy
-        </button>
-      )}
-      {onRemove && (
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm btn-circle text-base-content/50 dark:text-base-content/70"
-          onClick={onRemove}
-          aria-label={`Remove ${item.item}`}
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
+        </label>
+        {onBuy && (
+          <button
+            type="button"
+            className="btn btn-sm rounded-full font-bold bg-base-content/8 border-0 shadow-none"
+            onClick={onBuy}
           >
-            <path d="M18 6 6 18M6 6l12 12" />
-          </svg>
-        </button>
+            + Buy
+          </button>
+        )}
+        {onRemove && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm btn-circle text-base-content/50 dark:text-base-content/70"
+            onClick={onRemove}
+            aria-label={`Remove ${item.item}`}
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+            >
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        )}
+      </div>
+      {picking && (
+        <div className="pl-9 pr-2 pb-1">
+          <UnitPicker
+            item={item.item}
+            choices={item.unitChoices}
+            unit={item.unit}
+            onPick={(u) => {
+              setUnit(item.key, u);
+              setPicking(false);
+            }}
+          />
+        </div>
       )}
     </li>
   );
@@ -216,7 +245,7 @@ export default function Groceries() {
         ]
       : [];
   });
-  const fromMeals: Row[] = groceryList(planned).map((i) => {
+  const fromMeals: Row[] = groceryList(planned, settings.units).map((i) => {
     const have = atHome(i.item, kitchen);
     return have
       ? {
@@ -240,6 +269,7 @@ export default function Groceries() {
       amounts: k.amount ? [k.amount] : [],
       meals: [],
       staple: false,
+      unitChoices: [],
     }));
   const missing = planned.filter((p) => !p.hasRecipe);
   const checked = new Set(settings.checked_groceries);

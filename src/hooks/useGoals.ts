@@ -9,13 +9,18 @@ export interface Goal {
   id: string;
   title: string;
   reasons: string[];
+  // How to get there, one step per entry.
+  steps: string[];
   created_at: string;
 }
 
-export type GoalInput = Pick<Goal, "title" | "reasons">;
+export type GoalInput = Pick<Goal, "title" | "reasons" | "steps">;
 
 const CACHE_KEY = "goals";
 const TABLE = "goals";
+
+// Goals cached before steps existed have none.
+const withSteps = (g: Goal): Goal => ({ ...g, steps: g.steps ?? [] });
 
 // Oldest first, so goals stay where you put them.
 const sortGoals = (goals: Goal[]) =>
@@ -23,7 +28,9 @@ const sortGoals = (goals: Goal[]) =>
 
 export default function useGoals(userId?: string) {
   const [goals, setGoals] = useState<Goal[]>(() =>
-    userId ? readUserCache<Goal[]>(CACHE_KEY, userId, []) : [],
+    userId
+      ? readUserCache<Goal[]>(CACHE_KEY, userId, []).map(withSteps)
+      : [],
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -42,13 +49,17 @@ export default function useGoals(userId?: string) {
     let cancelled = false;
     supabase
       .from(TABLE)
-      .select("id, title, reasons, created_at")
+      .select("id, title, reasons, steps, created_at")
       .order("created_at")
       .then(({ data, error }) => {
         if (cancelled) return;
         setLoading(false);
         if (error) return fail("Couldn't load your goals.", error);
-        setGoals((data as Goal[]).filter(notDeleted(TABLE)));
+        setGoals(
+          (data as Goal[])
+            .map(withSteps)
+            .filter(notDeleted(TABLE)),
+        );
       });
     return () => {
       cancelled = true;

@@ -9,8 +9,11 @@ import {
   mealsUsing,
   parseKitchenText,
   sameFood,
+  keptIn,
+  type Kept,
   type KitchenItem,
 } from "./kitchen";
+import type { Aisle } from "./meals";
 
 const item = (over: Partial<KitchenItem>): KitchenItem => ({
   id: "1",
@@ -117,5 +120,26 @@ describe("parseKitchenText", () => {
       name: "Eggs",
       amount: "3",
     });
+  });
+});
+
+describe("keptIn", () => {
+  const thing = (name: string, aisle: Aisle, kept?: Kept | null) => ({
+    name,
+    aisle,
+    kept,
+  });
+  it("guesses fridge, freezer or cupboard", () => {
+    expect(keptIn(thing("Spinach", "Produce"))).toBe("fridge");
+    expect(keptIn(thing("Yellow onion", "Produce"))).toBe("cupboard");
+    expect(keptIn(thing("Block of super-firm tofu", "Meat & fish"))).toBe(
+      "fridge",
+    );
+    expect(keptIn(thing("Frozen peas", "Other"))).toBe("freezer");
+    expect(keptIn(thing("Udon noodles", "Pantry"))).toBe("cupboard");
+    expect(keptIn(thing("Peanut butter", "Pantry"))).toBe("cupboard");
+  });
+  it("keeps what was set by hand", () => {
+    expect(keptIn(thing("Udon noodles", "Pantry", "fridge"))).toBe("fridge");
   });
 });

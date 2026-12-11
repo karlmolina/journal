@@ -202,3 +202,53 @@ export function AddMealBox({
     </form>
   );
 }
+
+// The units a food's amount can be shown in, like cups, oz or cans. Picking
+// one shows this food in it everywhere on the Meals tab; "As written" goes
+// back to the recipe's own units.
+export function UnitPicker({
+  item,
+  choices,
+  unit,
+  onPick,
+}: {
+  item: string;
+  choices: string[];
+  unit?: string;
+  onPick: (unit: string | null) => void;
+}) {
+  const chip = (selected: boolean) =>
+    `rounded-full px-2.5 py-1 text-sm font-bold transition active:scale-95 ${
+      selected
+        ? "bg-primary text-primary-content"
+        : "bg-base-content/8 text-base-content/70 dark:text-base-content/80"
+    }`;
+  return (
+    <div
+      role="group"
+      aria-label={`Unit for ${item}`}
+      className="flex flex-wrap items-center gap-1.5 py-1 animate-fade-in"
+    >
+      <span className={labelClass}>Show in</span>
+      <button
+        type="button"
+        className={chip(!unit)}
+        aria-pressed={!unit}
+        onClick={() => onPick(null)}
+      >
+        As written
+      </button>
+      {choices.map((u) => (
+        <button
+          key={u}
+          type="button"
+          className={chip(unit === u)}
+          aria-pressed={unit === u}
+          onClick={() => onPick(u)}
+        >
+          {u === "can" ? "cans" : u}
+        </button>
+      ))}
+    </div>
+  );
+}
