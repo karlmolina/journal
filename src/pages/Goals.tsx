@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import TopBar from "../components/TopBar";
 import ErrorBanner from "../components/ErrorBanner";
 import { cardClass, fieldClass } from "../components/styles";
@@ -33,7 +34,111 @@ function Icon({
   );
 }
 
-// Adds or edits a goal: what it is, and one field per reason for it.
+// A text box that grows to fit what's typed, so long lines wrap instead
+// of scrolling sideways.
+function GrowingText({
+  value,
+  onChange,
+  onEnter,
+  ...rest
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  // Enter adds another item instead of a new line.
+  onEnter: () => void;
+  placeholder: string;
+  "aria-label": string;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      className={`${fieldClass} resize-none overflow-hidden leading-snug`}
+      value={value}
+      onChange={(e) => onChange(e.target.value.replace(/\n/g, " "))}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          onEnter();
+        }
+      }}
+      {...rest}
+    />
+  );
+}
+
+// One editable list on the goal form: the reasons, or the steps.
+function ListEditor({
+  label,
+  noun,
+  firstPlaceholder,
+  nextPlaceholder,
+  items,
+  setItems,
+}: {
+  label: string;
+  // "reason" or "step", for the buttons and field names.
+  noun: string;
+  firstPlaceholder: string;
+  nextPlaceholder: string;
+  items: string[];
+  setItems: (update: (prev: string[]) => string[]) => void;
+}) {
+  const Noun = noun[0].toUpperCase() + noun.slice(1);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm font-bold text-base-content/70 dark:text-base-content/80">
+        {label}
+      </span>
+      {items.map((item, i) => (
+        <div key={i} className="flex items-start gap-1">
+          <GrowingText
+            placeholder={i === 0 ? firstPlaceholder : nextPlaceholder}
+            aria-label={`${Noun} ${i + 1}`}
+            value={item}
+            onChange={(value) =>
+              setItems((prev) => prev.map((r, j) => (j === i ? value : r)))
+            }
+            onEnter={() => {
+              // Enter on the last item starts another one.
+              if (i === items.length - 1 && item.trim())
+                setItems((prev) => [...prev, ""]);
+            }}
+          />
+          {items.length > 1 && (
+            <button
+              type="button"
+              aria-label={`Remove ${noun} ${i + 1}`}
+              className="btn btn-sm btn-ghost btn-circle mt-1.5 text-base-content/55 dark:text-base-content/70"
+              onClick={() => setItems((prev) => prev.filter((_, j) => j !== i))}
+            >
+              <Icon>
+                <path d="M18 6 6 18" />
+                <path d="m6 6 12 12" />
+              </Icon>
+            </button>
+          )}
+        </div>
+      ))}
+      <button
+        type="button"
+        className="btn btn-sm btn-ghost rounded-full font-bold self-start -ml-1"
+        onClick={() => setItems((prev) => [...prev, ""])}
+      >
+        + Add a {noun}
+      </button>
+    </div>
+  );
+}
+
+// Adds or edits a goal: what it is, why you want it, and how to get there.
 function GoalForm({
   scope,
   goal,
@@ -53,11 +158,18 @@ function GoalForm({
     "reasons",
     goal?.reasons.length ? goal.reasons : [""],
   );
+  const [steps, setSteps] = useDraft<string[]>(
+    scope,
+    "steps",
+    goal?.steps.length ? goal.steps : [""],
+  );
 
   const save = async () => {
+    const clean = (list: string[]) => list.map((r) => r.trim()).filter(Boolean);
     const input = {
       title: title.trim(),
-      reasons: reasons.map((r) => r.trim()).filter(Boolean),
+      reasons: clean(reasons),
+      steps: clean(steps),
     };
     if (!input.title) return;
     if (await onSave(input)) clearDraft(scope);
@@ -84,61 +196,23 @@ function GoalForm({
         />
       </label>
 
-      <div className="flex flex-col gap-1.5">
-        <span className="text-sm font-bold text-base-content/70 dark:text-base-content/80">
-          Why I want it
-        </span>
-        {reasons.map((reason, i) => (
-          <div key={i} className="flex items-center gap-1">
-            <input
-              className={fieldClass}
-              placeholder={
-                i === 0 ? "To feel strong and healthy" : "Another reason"
-              }
-              aria-label={`Reason ${i + 1}`}
-              value={reason}
-              onChange={(e) =>
-                setReasons((prev) =>
-                  prev.map((r, j) => (j === i ? e.target.value : r)),
-                )
-              }
-              onKeyDown={(e) => {
-                // Enter on the last reason starts another one.
-                if (
-                  e.key === "Enter" &&
-                  i === reasons.length - 1 &&
-                  reason.trim()
-                ) {
-                  e.preventDefault();
-                  setReasons((prev) => [...prev, ""]);
-                }
-              }}
-            />
-            {reasons.length > 1 && (
-              <button
-                type="button"
-                aria-label={`Remove reason ${i + 1}`}
-                className="btn btn-sm btn-ghost btn-circle text-base-content/55 dark:text-base-content/70"
-                onClick={() =>
-                  setReasons((prev) => prev.filter((_, j) => j !== i))
-                }
-              >
-                <Icon>
-                  <path d="M18 6 6 18" />
-                  <path d="m6 6 12 12" />
-                </Icon>
-              </button>
-            )}
-          </div>
-        ))}
-        <button
-          type="button"
-          className="btn btn-sm btn-ghost rounded-full font-bold self-start -ml-1"
-          onClick={() => setReasons((prev) => [...prev, ""])}
-        >
-          + Add a reason
-        </button>
-      </div>
+      <ListEditor
+        label="Why I want it"
+        noun="reason"
+        firstPlaceholder="To feel strong and healthy"
+        nextPlaceholder="Another reason"
+        items={reasons}
+        setItems={setReasons}
+      />
+
+      <ListEditor
+        label="How I'll get there"
+        noun="step"
+        firstPlaceholder="Run 3 times a week"
+        nextPlaceholder="Another step"
+        items={steps}
+        setItems={setSteps}
+      />
 
       <div className="flex items-center gap-2">
         {onDelete && (
@@ -173,6 +247,39 @@ function GoalForm({
   );
 }
 
+// The "Why" or "How" list on a goal card; nothing when it's empty.
+function GoalList({
+  label,
+  items,
+  marker,
+}: {
+  label: string;
+  items: string[];
+  marker: "•" | "numbers";
+}) {
+  if (items.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-xs font-bold uppercase tracking-wide text-base-content/55 dark:text-base-content/70">
+        {label}
+      </span>
+      <ul className="flex flex-col gap-1">
+        {items.map((item, i) => (
+          <li
+            key={i}
+            className="flex gap-2 font-medium text-base-content/85 [overflow-wrap:anywhere]"
+          >
+            <span className="text-primary font-bold shrink-0 tabular-nums">
+              {marker === "numbers" ? `${i + 1}.` : marker}
+            </span>
+            <span className="min-w-0 flex-1 whitespace-pre-wrap">{item}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function GoalCard({ goal, onEdit }: { goal: Goal; onEdit: () => void }) {
   return (
     <li className={`${cardClass} flex gap-2 items-start animate-fade-in`}>
@@ -180,30 +287,15 @@ function GoalCard({ goal, onEdit }: { goal: Goal; onEdit: () => void }) {
         <h2 className="text-lg font-extrabold leading-snug break-words">
           {goal.title}
         </h2>
-        {goal.reasons.length > 0 ? (
-          <div className="flex flex-col gap-1">
-            <span className="text-xs font-bold uppercase tracking-wide text-base-content/55 dark:text-base-content/70">
-              Why
-            </span>
-            <ul className="flex flex-col gap-1">
-              {goal.reasons.map((reason, i) => (
-                <li
-                  key={i}
-                  className="flex gap-2 font-medium text-base-content/85 break-words"
-                >
-                  <span className="text-primary font-bold">•</span>
-                  <span className="min-w-0">{reason}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : (
+        <GoalList label="Why" items={goal.reasons} marker="•" />
+        <GoalList label="How" items={goal.steps} marker="numbers" />
+        {goal.reasons.length === 0 && goal.steps.length === 0 && (
           <button
             type="button"
             className="self-start text-sm font-semibold text-base-content/55 dark:text-base-content/70 hover:text-base-content"
             onClick={onEdit}
           >
-            + Add why you want this
+            + Add why you want this and how
           </button>
         )}
       </div>

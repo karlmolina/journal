@@ -11,6 +11,15 @@ import {
 
 export type KitchenPlace = "buy" | "home";
 
+// Where food at home is kept.
+export const KEPT = ["fridge", "freezer", "cupboard"] as const;
+export type Kept = (typeof KEPT)[number];
+export const KEPT_LABELS: Record<Kept, string> = {
+  fridge: "Fridge",
+  freezer: "Freezer",
+  cupboard: "Cupboard",
+};
+
 export interface KitchenItem {
   id: string;
   name: string;
@@ -20,6 +29,8 @@ export interface KitchenItem {
   place: KitchenPlace;
   // "YYYY-MM-DD", or null for no date.
   use_by: string | null;
+  // Set by hand; null (or missing, in older caches) means guess it.
+  kept?: Kept | null;
   created_at: string;
 }
 
@@ -156,4 +167,29 @@ export function byUseBy(a: KitchenItem, b: KitchenItem) {
   if (a.use_by) return -1;
   if (b.use_by) return 1;
   return a.name.localeCompare(b.name);
+}
+
+// Produce that keeps fine out of the fridge.
+const COUNTER =
+  /\b(onions?|garlic|potato(es)?|sweet potato(es)?|squash|pumpkin|bananas?|tomato(es)?|avocados?|shallots?|powder|dried|flakes|(?:peanut|almond|cashew|nut) butter)\b/;
+const FRIDGE =
+  /\b(tofu|tempeh|milk|cream|yogh?urt|cheese|feta|butter|eggs?|cilantro|parsley|basil|mint|dill|spinach|lettuce|scallions?|ginger|berries|mushrooms?|hummus|kimchi|leftovers?)\b/;
+
+// Where an item is kept: what was set by hand, or a guess from its name and
+// aisle.
+export function keptIn(
+  item: Pick<KitchenItem, "name" | "aisle" | "kept">,
+): Kept {
+  if (item.kept) return item.kept;
+  const text = item.name.toLowerCase();
+  if (item.aisle === "Frozen" || /\bfrozen\b/.test(text)) return "freezer";
+  if (COUNTER.test(text)) return "cupboard";
+  if (FRIDGE.test(text)) return "fridge";
+  if (
+    item.aisle === "Produce" ||
+    item.aisle === "Meat & fish" ||
+    item.aisle === "Dairy & eggs"
+  )
+    return "fridge";
+  return "cupboard";
 }

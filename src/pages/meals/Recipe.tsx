@@ -3,9 +3,11 @@ import useDraft, { clearDraft } from "../../hooks/useDraft";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ServingsField,
+  UnitPicker,
   labelClass,
   mutedClass,
 } from "../../components/meals/MealParts";
+import { ingredientIn, unitChoices } from "../../functions/units";
 import { useMealsData, type Meal } from "../../hooks/useMeals";
 import useWakeLock from "../../hooks/useWakeLock";
 import {
@@ -186,6 +188,90 @@ function RecipeForm({
   );
 }
 
+// Your 1 to 5 star rating of a recipe. Tap the same star again to clear it.
+function RecipeStars({
+  rating,
+  onRate,
+}: {
+  rating: number;
+  onRate: (rating: number | null) => void;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <div className="flex -ml-1" role="radiogroup" aria-label="Your rating">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={rating === n}
+            aria-label={`${n} ${n === 1 ? "star" : "stars"}`}
+            onClick={() => onRate(rating === n ? null : n)}
+            className={`px-1 text-2xl leading-none cursor-pointer transition active:scale-90 ${
+              n <= rating
+                ? "text-warning"
+                : "text-base-content/25 dark:text-base-content/40"
+            }`}
+          >
+            ★
+          </button>
+        ))}
+      </div>
+      {rating === 0 && <span className={mutedClass}>Rate this recipe</span>}
+    </div>
+  );
+}
+
+// One ingredient of the recipe. Tap an amount to show it in another unit,
+// like coconut milk in cans.
+function IngredientRow({
+  ingredient: i,
+  factor,
+  unit,
+  onUnit,
+}: {
+  ingredient: Ingredient;
+  factor: number;
+  unit?: string;
+  onUnit: (unit: string | null) => void;
+}) {
+  const [picking, setPicking] = useState(false);
+  const choices = i.qty === null ? [] : unitChoices(i.unit);
+  const text = ingredientIn(i, factor, unit);
+  return (
+    <li className="flex flex-col">
+      <span className="flex gap-2 font-medium">
+        <span className="text-base-content/40">•</span>
+        {choices.length > 0 ? (
+          <button
+            type="button"
+            className="text-left underline decoration-dotted decoration-base-content/30 underline-offset-4"
+            aria-expanded={picking}
+            onClick={() => setPicking((p) => !p)}
+          >
+            {text}
+          </button>
+        ) : (
+          text
+        )}
+      </span>
+      {picking && (
+        <div className="pl-4">
+          <UnitPicker
+            item={i.item}
+            choices={choices}
+            unit={unit}
+            onPick={(u) => {
+              onUnit(u);
+              setPicking(false);
+            }}
+          />
+        </div>
+      )}
+    </li>
+  );
+}
+
 const siteName = (url: string) => {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
@@ -197,8 +283,16 @@ const siteName = (url: string) => {
 // One meal's recipe, scaled to however many people you pick (the planned
 // servings when it's on the plan).
 export default function Recipe({ mealId }: { mealId: string }) {
-  const { meals, plan, loading, updateMeal, removeMeal, addToPlan } =
-    useMealsData();
+  const {
+    meals,
+    plan,
+    settings,
+    loading,
+    updateMeal,
+    removeMeal,
+    addToPlan,
+    setUnit,
+  } = useMealsData();
   const navigate = useNavigate();
   const meal = meals.find((m) => m.id === mealId);
   const planned = plan.find((p) => p.meal_id === mealId);
@@ -271,6 +365,12 @@ export default function Recipe({ mealId }: { mealId: string }) {
             </>
           )}
         </p>
+        <div className="mt-1">
+          <RecipeStars
+            rating={meal.rating ?? 0}
+            onRate={(rating) => updateMeal(meal.id, { rating })}
+          />
+        </div>
       </div>
 
       {hasRecipe(meal) ? (
@@ -282,10 +382,13 @@ export default function Recipe({ mealId }: { mealId: string }) {
             </div>
             <ul className="flex flex-col gap-1">
               {meal.ingredients.map((i, n) => (
-                <li key={n} className="flex gap-2 font-medium">
-                  <span className="text-base-content/40">•</span>
-                  {ingredientText(i, factor)}
-                </li>
+                <IngredientRow
+                  key={n}
+                  ingredient={i}
+                  factor={factor}
+                  unit={settings.units[itemKey(i.item)]}
+                  onUnit={(u) => setUnit(itemKey(i.item), u)}
+                />
               ))}
             </ul>
           </section>
