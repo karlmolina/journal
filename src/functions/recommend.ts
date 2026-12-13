@@ -70,6 +70,8 @@ export function recommendExercises({
   lookup,
   ratingOf,
   disliked = [],
+  spare = [],
+  skip = [],
   now = Date.now(),
   count = 6,
 }: {
@@ -78,17 +80,24 @@ export function recommendExercises({
   lookup: Lookup;
   ratingOf: (name: string) => ExerciseRating | undefined;
   disliked?: string[];
+  // Exercises whose muscles are left alone: the rest of today's plan day, and
+  // the next plan day, so they're fresh for it.
+  spare?: string[];
+  // Exercises already in today's workout.
+  skip?: string[];
   now?: number;
   count?: number;
 }): Recommendation[] {
   const { groups, exercises } = recentWork(history, lookup, now);
   const dislikedKeys = new Set(disliked.map(nameKey));
+  const skipKeys = new Set(skip.map(nameKey));
+  const spared = new Set(spare.flatMap((n) => trainedGroups(n, lookup)));
   const scored: (Recommendation & { main: string | null })[] = [];
 
   for (const e of library) {
     const k = nameKey(e.name);
     if (e.category === "cardio" || needsMissingEquipment(e)) continue;
-    if (dislikedKeys.has(k)) continue;
+    if (dislikedKeys.has(k) || skipKeys.has(k)) continue;
     const rating = ratingOf(e.name);
     if (rating && rating.rating <= 2) continue;
 
@@ -100,6 +109,8 @@ export function recommendExercises({
       const rested = groups.get(main);
       // Worked today or yesterday: not fresh, so not today.
       if (rested != null && rested <= 1) continue;
+      // Worked today or by the next plan day: left alone.
+      if (spared.has(main)) continue;
       score += Math.min(rested ?? 5, 5) * 2;
       reasons.push(
         rested == null || rested >= 5
@@ -108,7 +119,7 @@ export function recommendExercises({
       );
       // A muscle it works along the way that's still tired.
       for (const g of trained.slice(1))
-        if ((groups.get(g) ?? 9) <= 1) score -= 2;
+        if ((groups.get(g) ?? 9) <= 1 || spared.has(g)) score -= 2;
     } else {
       // Stretches and mobility drills: fine any day, a few at most.
       score += 3;

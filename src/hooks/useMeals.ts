@@ -59,12 +59,12 @@ interface Cached {
 }
 
 const KITCHEN_COLUMNS =
-  "id, name, amount, aisle, place, use_by, kept, created_at";
+  "id, name, amount, aisle, place, use_by, kept, staple, created_at";
 
 // The fields of a kitchen item you can change.
 export type KitchenFields = Pick<
   KitchenItem,
-  "name" | "amount" | "aisle" | "place" | "use_by" | "kept"
+  "name" | "amount" | "aisle" | "place" | "use_by" | "kept" | "staple"
 >;
 
 const CACHE_KEY = "meals";

@@ -31,6 +31,9 @@ export interface KitchenItem {
   use_by: string | null;
   // Set by hand; null (or missing, in older caches) means guess it.
   kept?: Kept | null;
+  // Always wanted: used up, it goes back on the grocery list. Missing in
+  // older caches.
+  staple?: boolean;
   created_at: string;
 }
 

@@ -138,6 +138,8 @@ interface ActiveWorkoutProps {
   onUpdateSet: (set: WorkoutSet, changes: SetInput) => void;
   onRemoveSets: (sets: WorkoutSet[]) => void;
   onSplitSet: (set: WorkoutSet) => void;
+  // Exercises to add at the end, shown under the workout.
+  recommended?: ReactNode;
 }
 
 // Between two planned exercises: whether they're a superset, and a tap to
@@ -168,6 +170,7 @@ export default function ActiveWorkout({
   onUpdateSet,
   onRemoveSets,
   onSplitSet,
+  recommended,
 }: ActiveWorkoutProps) {
   const paused = workout.paused_at !== null;
   // One clock drives the workout time and the set and rest timers.
@@ -1350,6 +1353,9 @@ export default function ActiveWorkout({
           )}
         </>
       )}
+
+      {/* Not while moving things around or mid-set. */}
+      {!ordering && !setBusy && recommended}
 
       <div className="flex justify-center pb-6">
         {confirmDiscard ? (

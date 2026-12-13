@@ -2,14 +2,15 @@ import { useState } from "react";
 import useDraft from "../../hooks/useDraft";
 import type { Recommendation } from "../../functions/recommend";
 
-// Instead of the plan: exercises picked for today (see recommendExercises).
-// Tap the ones you want, then start a workout with them in that order.
+// At the bottom of today's workout: more exercises picked for today (see
+// recommendExercises). Tap the ones you want, then add them to the end of
+// the workout in that order.
 export default function Recommended({
   recommend,
-  onStart,
+  onAdd,
 }: {
   recommend: (count: number) => Recommendation[];
-  onStart: (picked: Recommendation[]) => void;
+  onAdd: (picked: Recommendation[]) => void;
 }) {
   const [count, setCount] = useState(6);
   const [picked, setPicked] = useDraft<string[]>("recommended", "picked", []);
@@ -28,12 +29,12 @@ export default function Recommended({
       aria-label="Recommended exercises"
     >
       <p className="text-xs font-semibold tracking-wide text-base-content/55 dark:text-base-content/75">
-        Or pick your own
+        Want more?
       </p>
       <h2 className="text-lg font-bold leading-snug">Recommended today</h2>
       <p className="text-sm font-medium text-base-content/60 dark:text-base-content/80">
-        Muscles that have rested, exercises you haven't done lately, and the
-        ones you rate well.
+        Muscles that have rested and aren't on your next plan day, exercises you
+        haven't done lately, and the ones you rate well.
       </p>
       <ul className="mt-2 flex flex-col gap-1.5">
         {shown.map((r) => {
@@ -93,13 +94,13 @@ export default function Recommended({
         className="btn btn-primary rounded-full font-bold mt-2"
         disabled={chosen.length === 0}
         onClick={() => {
-          onStart(chosen);
+          onAdd(chosen);
           setPicked([]);
         }}
       >
         {chosen.length === 0
           ? "Tap exercises to pick them"
-          : `Start with ${chosen.length} ${chosen.length === 1 ? "exercise" : "exercises"}`}
+          : `Add ${chosen.length} to today`}
       </button>
     </section>
   );

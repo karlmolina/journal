@@ -96,6 +96,11 @@ function HomeRow({
   const using = isSoon(item, today) ? mealsUsing(item.name, meals) : [];
   const save = (patch: Partial<KitchenItem>) =>
     updateKitchenItems([item.id], patch);
+  // A staple used up or thrown out goes back on the grocery list.
+  const gone = (message: string) =>
+    item.staple
+      ? save({ place: "buy", use_by: null })
+      : removeKitchenItems([item.id], message);
 
   return (
     <li className="rounded-2xl bg-base-content/5 dark:bg-base-content/9">
@@ -123,9 +128,7 @@ function HomeRow({
               className={rowIconClass}
               aria-label={`Used up ${item.name}`}
               title="Used it up"
-              onClick={() =>
-                removeKitchenItems([item.id], `Used up ${item.name}`)
-              }
+              onClick={() => gone(`Used up ${item.name}`)}
             >
               <Icon>
                 <path d="M20 6 9 17l-5-5" />
@@ -207,6 +210,17 @@ function HomeRow({
             />
           </div>
           <div className="flex flex-col gap-1">
+            <span className={labelClass}>Staple</span>
+            <div className="flex flex-wrap gap-1.5">
+              <Chip
+                selected={!!item.staple}
+                onClick={() => save({ staple: !item.staple })}
+              >
+                Always buy again
+              </Chip>
+            </div>
+          </div>
+          <div className="flex flex-col gap-1">
             <span className={labelClass}>Kept in</span>
             <div className="flex flex-wrap gap-1.5">
               {KEPT.map((k) => (
@@ -229,9 +243,7 @@ function HomeRow({
             <button
               type="button"
               className="btn btn-primary btn-sm rounded-full font-bold"
-              onClick={() =>
-                removeKitchenItems([item.id], `Used up ${item.name}`)
-              }
+              onClick={() => gone(`Used up ${item.name}`)}
             >
               Used it up
             </button>
@@ -248,9 +260,7 @@ function HomeRow({
             <button
               type="button"
               className="btn btn-ghost btn-sm rounded-full font-bold"
-              onClick={() =>
-                removeKitchenItems([item.id], `Threw out ${item.name}`)
-              }
+              onClick={() => gone(`Threw out ${item.name}`)}
             >
               Threw it out
             </button>
