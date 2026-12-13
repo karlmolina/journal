@@ -88,4 +88,32 @@ describe("sleepExport", () => {
     });
     expect(sleepExport(year).length).toBeLessThan(25_000);
   });
+
+  it("lists hypotheses to test and each day's workouts", () => {
+    const at = (h: number, m: number) =>
+      new Date(2026, 10, 18, h, m).toISOString();
+    const text = sleepExport([night({})], {
+      hypotheses: ["Late workouts\nkeep me up", "Coffee after noon"],
+      workouts: [
+        {
+          started_at: at(18, 5),
+          ended_at: at(19, 0),
+          paused_seconds: 600,
+          activity: null,
+        },
+        {
+          started_at: at(7, 0),
+          ended_at: at(7, 30),
+          paused_seconds: 0,
+          activity: "Yoga",
+        },
+      ],
+    });
+    const lines = text.split("\n");
+    expect(lines).toContain("H1. Late workouts keep me up");
+    expect(lines).toContain("H2. Coffee after noon");
+    expect(lines.at(-1)).toBe(
+      "11-18 23:00-07:00 7 8:00/8:00 w07:00/30(yoga) w18:05/45",
+    );
+  });
 });

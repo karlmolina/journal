@@ -12,6 +12,7 @@ import {
   type GroceryItem,
 } from "../../functions/meals";
 import {
+  type KitchenItem,
   atHome,
   guessUseBy,
   parseKitchenText,
@@ -183,24 +184,34 @@ function Collapsible({
 }
 
 // Type something to buy that isn't from a planned meal.
-function AddGrocery({ onAdd }: { onAdd: (text: string) => Promise<unknown> }) {
-  const [text, setText] = useDraft("grocery-add", "text", "");
+function AddGrocery({
+  onAdd,
+  scope = "grocery-add",
+  placeholder = "Add something to buy, like 2 lb apples",
+  label = "Add a grocery item",
+}: {
+  onAdd: (text: string) => Promise<unknown>;
+  scope?: string;
+  placeholder?: string;
+  label?: string;
+}) {
+  const [text, setText] = useDraft(scope, "text", "");
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim()) return;
     const value = text;
     setText("");
-    clearDraft("grocery-add");
+    clearDraft(scope);
     await onAdd(value);
   };
   return (
     <form onSubmit={submit} className="flex gap-2">
       <input
         className={fieldClass}
-        placeholder="Add something to buy, like 2 lb apples"
+        placeholder={placeholder}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        aria-label="Add a grocery item"
+        aria-label={label}
       />
       <button
         type="submit"
@@ -259,18 +270,26 @@ export default function Groceries() {
         }
       : i;
   });
+  const ownRow = (k: KitchenItem): Row => ({
+    key: ownKey(k.id),
+    ownId: k.id,
+    item: k.name,
+    aisle: k.aisle,
+    amounts: k.amount ? [k.amount] : [],
+    meals: [],
+    staple: false,
+    unitChoices: [],
+  });
   const own: Row[] = kitchen
-    .filter((k) => k.place === "buy")
-    .map((k) => ({
-      key: ownKey(k.id),
-      ownId: k.id,
-      item: k.name,
-      aisle: k.aisle,
-      amounts: k.amount ? [k.amount] : [],
-      meals: [],
-      staple: false,
-      unitChoices: [],
-    }));
+    .filter((k) => k.place === "buy" && !k.staple)
+    .map(ownRow);
+  // Your staples: the ones to buy, then the ones you have.
+  const staplesToBuy = kitchen
+    .filter((k) => k.staple && k.place === "buy")
+    .map(ownRow);
+  const staplesHome = kitchen
+    .filter((k) => k.staple && k.place === "home")
+    .map((k) => ({ ...ownRow(k), have: "At home" }));
   const missing = planned.filter((p) => !p.hasRecipe);
   const checked = new Set(settings.checked_groceries);
   const toggle = (key: string) =>
@@ -283,7 +302,7 @@ export default function Groceries() {
   const main = [...fromMeals.filter((i) => !i.staple && !i.have), ...own];
   const staples = fromMeals.filter((i) => i.staple && !i.have);
   const home = fromMeals.filter((i) => i.have);
-  const toBuy = [...main, ...staples];
+  const toBuy = [...main, ...staples, ...staplesToBuy];
   const tickedRows = toBuy.filter((i) => checked.has(i.key));
   // Ticked items sink to the bottom of their aisle.
   const ordered = (list: Row[]) =>
@@ -298,6 +317,14 @@ export default function Groceries() {
     setPutAwayNote(null);
     await addKitchenItems([
       { name, amount, aisle, place: "buy", use_by: null },
+    ]);
+  };
+
+  const addStaple = async (text: string) => {
+    const { name, amount, aisle } = parseKitchenText(text);
+    setPutAwayNote(null);
+    await addKitchenItems([
+      { name, amount, aisle, place: "buy", use_by: null, staple: true },
     ]);
   };
 
@@ -368,7 +395,65 @@ export default function Groceries() {
     <div className="flex flex-col gap-3">
       <AddGrocery onAdd={addOwn} />
 
-      {fromMeals.length === 0 && own.length === 0 ? (
+      <section
+        className="rounded-2xl bg-base-content/5 dark:bg-base-content/9 px-2 pt-3 pb-2 flex flex-col gap-1"
+        aria-label="Staples"
+      >
+        <div className="px-2">
+          <h2 className="font-bold">
+            Staples{" "}
+            {staplesToBuy.length > 0 && (
+              <span className="font-semibold text-base-content/50 dark:text-base-content/70">
+                · {staplesToBuy.length} to get
+              </span>
+            )}
+          </h2>
+          <p className={mutedClass}>
+            Things you always want to have. Used up at home, they come back
+            here.
+          </p>
+        </div>
+        {staplesToBuy.length + staplesHome.length > 0 && (
+          <ul>
+            {ordered(staplesToBuy).map((i) => (
+              <GroceryRow
+                key={i.key}
+                item={i}
+                checked={checked.has(i.key)}
+                onToggle={() => toggle(i.key)}
+                onRemove={() =>
+                  removeKitchenItems([i.ownId!], `Removed ${i.item}`)
+                }
+              />
+            ))}
+            {staplesHome.map((i) => (
+              <GroceryRow
+                key={i.key}
+                item={i}
+                checked={false}
+                onBuy={() =>
+                  updateKitchenItems([i.ownId!], {
+                    place: "buy",
+                    use_by: null,
+                  })
+                }
+              />
+            ))}
+          </ul>
+        )}
+        <div className="px-1 pt-1">
+          <AddGrocery
+            onAdd={addStaple}
+            scope="staple-add"
+            placeholder="Add a staple, like eggs"
+            label="Add a staple"
+          />
+        </div>
+      </section>
+
+      {fromMeals.length === 0 &&
+      own.length === 0 &&
+      staplesToBuy.length === 0 ? (
         loading ? (
           <div className="flex justify-center py-8 text-base-content/40 dark:text-base-content/70">
             <span className="loading loading-spinner loading-md"></span>

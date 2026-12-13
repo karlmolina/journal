@@ -9,6 +9,10 @@ import useSleep from "../hooks/useSleep";
 import { defaultNight } from "../functions/sleep";
 import { sleepExport } from "../functions/sleepExport";
 import { CopyPrompt } from "../components/ChatbotPrompt";
+import Hypotheses from "../components/sleep/Hypotheses";
+import useSleepHypotheses, {
+  useWorkoutTimes,
+} from "../hooks/useSleepHypotheses";
 
 const DEFAULT_BEDTIME = 23 * 60;
 const DEFAULT_WOKE_AT = 7 * 60;
@@ -19,6 +23,8 @@ export default function Sleep() {
   const { nights, loading, error, dismissError, saveNight, removeNight } =
     useSleep(user?.id);
   const [night, setNight] = useState(defaultNight);
+  const ideas = useSleepHypotheses(user?.id);
+  const workoutTimes = useWorkoutTimes(user?.id);
 
   const existing = nights.find((n) => n.night === night);
   const lastTimes = nights[0]
@@ -48,6 +54,9 @@ export default function Sleep() {
         onSignOut={() => signOut(user?.id)}
       />
       {error && <ErrorBanner message={error} onDismiss={dismissError} />}
+      {ideas.error && (
+        <ErrorBanner message={ideas.error} onDismiss={ideas.dismissError} />
+      )}
 
       {/* The form sits in the middle of the first screen; past nights are
           below it. */}
@@ -73,9 +82,20 @@ export default function Sleep() {
       </div>
 
       <WeekSummary nights={nights} />
+      <Hypotheses
+        hypotheses={ideas.hypotheses}
+        onAdd={ideas.addHypothesis}
+        onUpdate={ideas.updateHypothesis}
+        onRemove={ideas.removeHypothesis}
+      />
       {nights.length > 0 && (
         <CopyPrompt
-          getPrompt={() => sleepExport(nights)}
+          getPrompt={() =>
+            sleepExport(nights, {
+              hypotheses: ideas.hypotheses.map((h) => h.body),
+              workouts: workoutTimes,
+            })
+          }
           label="Copy sleep data for AI"
           quiet
         />

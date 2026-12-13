@@ -486,21 +486,53 @@ export default function Session() {
     [byLowerName],
   );
 
-  // Exercises to pick instead of the plan (see recommendExercises).
+  // The plan day after today's workout: the one after the day being done,
+  // or else the one Up next.
+  const tomorrow = useMemo(() => {
+    const plan = activePlan ?? latestPlan;
+    const count = plan?.plan.sessions.length ?? 0;
+    if (!plan || count === 0) return [];
+    const next =
+      activePlan && active?.plan_session != null
+        ? (active.plan_session + 1) % count
+        : nextSessionIndex(plan, plans, history);
+    return plan.plan.sessions[next]?.exercises.map((e) => e.name) ?? [];
+  }, [activePlan, latestPlan, active?.plan_session, plans, history]);
+
+  // Exercises to add at the end of today's workout (see recommendExercises):
+  // not the muscles today works, nor the ones the next plan day needs.
   const recommend = useCallback(
     (count: number) =>
       recommendExercises({
         library: [...byLowerName.values()],
-        history,
+        history: active ? [active, ...history] : history,
         lookup,
         ratingOf,
         disliked: dislikedNames(plans),
+        spare: [
+          ...tomorrow,
+          ...(planned?.session.exercises.map((e) => e.name) ?? []),
+        ],
+        skip: [
+          ...(planned?.session.exercises.map((e) => e.name) ?? []),
+          ...(active?.workout_sets.map((s) => s.exercise_name) ?? []),
+        ],
         count,
       }),
-    [byLowerName, history, lookup, ratingOf, plans],
+    [byLowerName, active, history, lookup, ratingOf, plans, tomorrow, planned],
   );
-  const startRecommended = (picked: { exercise: Exercise }[]) =>
-    start(undefined, { added: picked.map((r) => asPlanned(r.exercise)) });
+  // Adds the picked ones at the end of today's workout, in the order picked.
+  const addRecommended = (picked: { exercise: Exercise }[]) => {
+    if (!active) return;
+    const planLength = activeDay?.exercises.length ?? 0;
+    let changes = active.plan_changes;
+    for (const r of picked) {
+      const found = byLowerName.get(nameKey(r.exercise.name));
+      if (!found) ensureExercise(r.exercise.name, false);
+      changes = addToWorkoutAfter(changes, planLength, asPlanned(r.exercise));
+    }
+    if (changes) setPlanChanges(changes);
+  };
 
   // The numbers a new set starts with (see setPrefill), and a nudge up from
   // last time before an exercise's first set (see useProgression).
@@ -646,6 +678,9 @@ export default function Session() {
             onUpdateSet={handleUpdateSet}
             onRemoveSets={removeSets}
             onSplitSet={splitSet}
+            recommended={
+              <Recommended recommend={recommend} onAdd={addRecommended} />
+            }
           />
         </div>
       )}
@@ -679,9 +714,6 @@ export default function Session() {
                 }
               />
               {!active && (
-                <Recommended recommend={recommend} onStart={startRecommended} />
-              )}
-              {!active && (
                 <button
                   type="button"
                   className="btn btn-ghost rounded-full font-bold self-center"
@@ -711,11 +743,6 @@ export default function Session() {
                 Or have AI plan your week
               </Link>
             </section>
-          )}
-          {!latestPlan && !active && (
-            <div className="mt-2">
-              <Recommended recommend={recommend} onStart={startRecommended} />
-            </div>
           )}
 
           {activityForm === "new" ? (

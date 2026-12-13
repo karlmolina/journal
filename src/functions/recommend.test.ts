@@ -94,4 +94,20 @@ describe("recommended exercises", () => {
       "Banded pull-apart",
     );
   });
+
+  it("leaves muscles fresh for the next plan day and skips today's", () => {
+    const names = recommendExercises({
+      library,
+      history: [],
+      lookup,
+      ratingOf: () => undefined,
+      spare: ["Front squat", "Leg curl"],
+      skip: ["Row"],
+      now: NOW,
+    }).map((r) => r.exercise.name);
+    expect(names).not.toContain("Squat");
+    expect(names).not.toContain("Leg curl");
+    expect(names).not.toContain("Row");
+    expect(names).toContain("Bench press");
+  });
 });
