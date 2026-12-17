@@ -367,7 +367,7 @@ export default function Journal() {
             )}
 
           {results ? (
-            <div className="flex flex-col gap-3 pb-1">
+            <div className="flex flex-col pb-1">
               {results.length === 0 && !searching ? (
                 <EmptyState
                   title="No matching entries"
@@ -392,7 +392,7 @@ export default function Journal() {
               hint="Write your first entry below. Only you can see it."
             />
           ) : (
-            <div className="flex flex-col gap-3 pb-1">
+            <div className="flex flex-col pb-1">
               {[...entries].reverse().map(({ id, text, createdAt }, i) => (
                 <JournalEntry
                   key={id}
@@ -457,7 +457,7 @@ export default function Journal() {
             className="shrink-0 bg-base-100 pt-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] sm:pt-10 sm:pb-[calc(env(safe-area-inset-bottom)+2.5rem)]"
           >
             <div
-              className={`bg-base-content/8 rounded-3xl shadow-sm flex flex-wrap items-center transition-[padding] duration-150 focus-within:bg-base-content/10 ${
+              className={`bg-base-content/8 rounded-3xl flex flex-wrap items-center transition-[padding] duration-150 focus-within:bg-base-content/10 ${
                 expanded ? "px-3 pt-4 pb-3 sm:px-4 sm:pt-5 sm:pb-4" : "p-2"
               }`}
               onPointerDown={holdBottomOnFocus}
@@ -497,7 +497,7 @@ export default function Journal() {
                 id="journal-entry"
                 ref={textareaRef}
                 rows={1}
-                className={`block max-h-64 resize-none [field-sizing:content] bg-transparent border-0 outline-none px-2 text-lg font-medium text-base-content/90 dark:text-[color-mix(in_oklab,var(--color-base-content),white_45%)] leading-snug placeholder:text-base-content/50 ${
+                className={`block max-h-64 resize-none [field-sizing:content] bg-transparent border-0 outline-none px-2 font-serif text-lg text-base-content/90 dark:text-[color-mix(in_oklab,var(--color-base-content),white_45%)] leading-snug placeholder:text-base-content/50 ${
                   expanded ? "order-first basis-full mb-3" : "flex-1 min-w-0"
                 }`}
                 placeholder={placeholder}

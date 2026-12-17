@@ -57,7 +57,9 @@ export default function ExerciseCard({
         aria-expanded={open}
       >
         <div className="flex items-start justify-between gap-3">
-          <p className="text-lg font-bold leading-snug">{exercise.name}</p>
+          <p data-serif className="text-lg font-bold leading-snug">
+            {exercise.name}
+          </p>
           {rating && (
             <span
               className="ml-auto mt-1 shrink-0 text-sm font-bold text-warning"

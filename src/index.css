@@ -3,29 +3,115 @@
   themes: all;
 }
 
+/* The house look: a paper training log. Warm paper and ink instead of
+   gray-on-white, one vermilion accent, hairline rules, small radii, a serif
+   for names and headings and a mono for numbers. Customizes daisyUI's own
+   "light" and "dark" so saved theme choices keep working. */
+@plugin "daisyui/theme" {
+  name: "light";
+  default: true;
+  color-scheme: light;
+  --color-base-100: #f6f3ec;
+  --color-base-200: #ede9df;
+  --color-base-300: #e2ddd0;
+  --color-base-content: #1e1c17;
+  --color-primary: #c43d1b;
+  --color-primary-content: #fff7f1;
+  --color-secondary: #2e4a3b;
+  --color-secondary-content: #f6f3ec;
+  --color-accent: #a86f14;
+  --color-accent-content: #fff9ee;
+  --color-neutral: #1e1c17;
+  --color-neutral-content: #f6f3ec;
+  --color-info: #2b5c88;
+  --color-info-content: #f4f8fc;
+  --color-success: #3a7547;
+  --color-success-content: #f3faf4;
+  --color-warning: #b77d0c;
+  --color-warning-content: #fffaf0;
+  --color-error: #b3261e;
+  --color-error-content: #fff5f4;
+  --radius-selector: 0.25rem;
+  --radius-field: 0.375rem;
+  --radius-box: 0.5rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+@plugin "daisyui/theme" {
+  name: "dark";
+  prefersdark: true;
+  color-scheme: dark;
+  --color-base-100: #171612;
+  --color-base-200: #201e19;
+  --color-base-300: #2b2922;
+  --color-base-content: #ebe6da;
+  --color-primary: #f26a40;
+  --color-primary-content: #1c0c05;
+  --color-secondary: #93b8a0;
+  --color-secondary-content: #12201a;
+  --color-accent: #e0aa4c;
+  --color-accent-content: #1f1505;
+  --color-neutral: #ebe6da;
+  --color-neutral-content: #171612;
+  --color-info: #7eb0dd;
+  --color-info-content: #0c1824;
+  --color-success: #7dbf8b;
+  --color-success-content: #0d1f12;
+  --color-warning: #e3b24f;
+  --color-warning-content: #221703;
+  --color-error: #f07a6e;
+  --color-error-content: #2a0906;
+  --radius-selector: 0.25rem;
+  --radius-field: 0.375rem;
+  --radius-box: 0.5rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
 @theme {
   --font-sans:
-    "Inter", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
+    "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
     "Segoe UI Emoji";
+  --font-serif: "Fraunces", ui-serif, Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  /* Tighter corners everywhere: cards were soft 1rem blobs. */
+  --radius-lg: 0.375rem;
+  --radius-xl: 0.5rem;
+  --radius-2xl: 0.625rem;
+  --radius-3xl: 0.75rem;
+  /* Close, firm shadows like a sheet lifted off the desk, not soft glows. */
+  --shadow-sm: 0 1px 2px rgb(20 18 12 / 0.08);
+  --shadow-md:
+    0 1px 2px rgb(20 18 12 / 0.1), 0 3px 8px -3px rgb(20 18 12 / 0.16);
+  --shadow-lg:
+    0 1px 2px rgb(20 18 12 / 0.1), 0 6px 14px -6px rgb(20 18 12 / 0.22);
+  --shadow-xl:
+    0 2px 4px rgb(20 18 12 / 0.1), 0 12px 28px -10px rgb(20 18 12 / 0.3);
 }
 
 /* daisyUI's dark themes, plus the default theme when the OS is in dark mode. */
 @custom-variant dark {
   &:where(
-      [data-theme="dark"] *,
-      [data-theme="synthwave"] *,
-      [data-theme="halloween"] *,
-      [data-theme="forest"] *,
-      [data-theme="black"] *,
-      [data-theme="luxury"] *,
-      [data-theme="dracula"] *,
-      [data-theme="business"] *,
-      [data-theme="night"] *,
-      [data-theme="coffee"] *,
-      [data-theme="dim"] *,
-      [data-theme="sunset"] *,
-      [data-theme="abyss"] *
-    ) {
+    [data-theme="dark"] *,
+    [data-theme="synthwave"] *,
+    [data-theme="halloween"] *,
+    [data-theme="forest"] *,
+    [data-theme="black"] *,
+    [data-theme="luxury"] *,
+    [data-theme="dracula"] *,
+    [data-theme="business"] *,
+    [data-theme="night"] *,
+    [data-theme="coffee"] *,
+    [data-theme="dim"] *,
+    [data-theme="sunset"] *,
+    [data-theme="abyss"] *
+  ) {
     @slot;
   }
   @media (prefers-color-scheme: dark) {
@@ -59,7 +145,6 @@ body {
   overflow-y: auto;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  font-feature-settings: "cv11", "ss01";
 }
 
 .scrollbar-none {
@@ -194,20 +279,20 @@ body {
   --series-other: #a3a29c;
 }
 :root:is(
-    [data-theme="dark"],
-    [data-theme="synthwave"],
-    [data-theme="halloween"],
-    [data-theme="forest"],
-    [data-theme="black"],
-    [data-theme="luxury"],
-    [data-theme="dracula"],
-    [data-theme="business"],
-    [data-theme="night"],
-    [data-theme="coffee"],
-    [data-theme="dim"],
-    [data-theme="sunset"],
-    [data-theme="abyss"]
-  ) {
+  [data-theme="dark"],
+  [data-theme="synthwave"],
+  [data-theme="halloween"],
+  [data-theme="forest"],
+  [data-theme="black"],
+  [data-theme="luxury"],
+  [data-theme="dracula"],
+  [data-theme="business"],
+  [data-theme="night"],
+  [data-theme="coffee"],
+  [data-theme="dim"],
+  [data-theme="sunset"],
+  [data-theme="abyss"]
+) {
   --series-1: #3987e5;
   --series-2: #d95926;
   --series-3: #199e70;
@@ -244,4 +329,52 @@ body {
 [data-collapsed] [data-name] {
   font-size: 1.25rem;
   line-height: 1.75rem;
+}
+
+/* Type roles, keyed off the classes the pages already use so every screen
+   picks them up: big extrabold names and headings set in the serif, figures
+   (clocks, reps, weights) and small uppercase labels in the mono. */
+h1,
+h2,
+h3,
+.font-extrabold.tracking-tight:not(.tabular-nums),
+.text-4xl.font-extrabold:not(.tabular-nums),
+[data-name],
+[data-serif] {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-variation-settings:
+    "SOFT" 30,
+    "WONK" 0;
+  letter-spacing: -0.01em;
+}
+.tabular-nums:is(.text-2xl, .text-3xl, .text-4xl, .text-5xl),
+.uppercase.tracking-wider,
+.uppercase.tracking-wide {
+  font-family: var(--font-mono);
+}
+.tabular-nums.font-extrabold {
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.uppercase.tracking-wider,
+.uppercase.tracking-wide {
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+
+/* Buttons are squared-off tabs, not pills; real circles keep their shape. */
+.btn.rounded-full:not(.btn-circle) {
+  border-radius: var(--radius-field);
+}
+
+/* Cards read as ruled paper, not gray blobs: a hairline edge on every
+   tinted panel. Inset so nothing shifts. */
+:is(.rounded-xl, .rounded-2xl, .rounded-3xl):is(
+  .bg-base-content\/5,
+  .bg-base-content\/8,
+  .bg-base-200
+) {
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--color-base-content) 9%, transparent);
 }

@@ -22,8 +22,10 @@ export default function SignIn() {
   return (
     <div className="flex flex-col justify-center items-center h-dvh space-y-6">
       <div className="text-center space-y-2 px-4">
-        <h1 className="text-5xl font-extrabold tracking-tight">Journal8</h1>
-        <p className="text-xl font-semibold">Journal it.</p>
+        <h1 className="text-5xl font-extrabold tracking-tight">
+          Journal<span className="text-primary">8</span>
+        </h1>
+        <p className="font-serif text-xl italic">Journal it.</p>
         <p className="font-medium text-base-content/60 max-w-sm">
           {invited
             ? "You've been invited. Sign in with Google to create your account."
