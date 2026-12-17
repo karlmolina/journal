@@ -70,7 +70,9 @@ export default function RedeemInvite() {
         className="w-full max-w-sm flex flex-col items-center text-center gap-6"
       >
         <div className="space-y-2">
-          <h1 className="text-5xl font-extrabold tracking-tight">Journal8</h1>
+          <h1 className="text-5xl font-extrabold tracking-tight">
+            Journal<span className="text-primary">8</span>
+          </h1>
           <p className="font-medium text-base-content/60">
             Journal8 is invite-only. Open your invite link or enter your invite
             code to finish creating your account.

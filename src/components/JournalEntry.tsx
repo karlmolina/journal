@@ -44,15 +44,13 @@ export default function JournalEntry({
   return (
     <div
       ref={refProp}
-      className={`rounded-2xl bg-base-content/5 dark:bg-base-content/9 px-4 py-3 sm:px-5 sm:py-4 ${
+      className={`border-b border-base-content/12 px-2 pt-3 pb-4 sm:px-1 ${
         // Unsaved entries were just written, so they animate in.
         status ? "animate-entry-in" : ""
       }`}
     >
-      <div className="text-xs font-semibold tracking-wide text-base-content/55 dark:text-base-content/70 flex items-center gap-2 min-h-5">
-        <time dateTime={createdAt.toISOString()}>
-          {formatDate(createdAt)}
-        </time>
+      <div className="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-base-content/50 dark:text-base-content/60 flex items-center gap-2 min-h-5">
+        <time dateTime={createdAt.toISOString()}>{formatDate(createdAt)}</time>
         {status === "saving" && (
           <span className="loading loading-spinner loading-xs opacity-70"></span>
         )}
@@ -69,7 +67,7 @@ export default function JournalEntry({
           </>
         )}
       </div>
-      <p className="mt-1.5 whitespace-pre-wrap text-[1.0625rem] leading-relaxed font-medium text-base-content/90 dark:text-[color-mix(in_oklab,var(--color-base-content),white_45%)]">
+      <p className="mt-1 whitespace-pre-wrap font-serif text-lg leading-relaxed text-base-content/90 dark:text-[color-mix(in_oklab,var(--color-base-content),white_45%)]">
         {highlighted ? renderHighlighted(highlighted) : text}
       </p>
     </div>

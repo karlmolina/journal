@@ -167,17 +167,17 @@ const SECTIONS = [
 // screens so the title and both menus still fit on one row.
 function SectionTabs() {
   return (
-    <nav className="flex items-center gap-0.5 rounded-full bg-base-content/8 p-1">
+    <nav className="flex items-center gap-0.5">
       {SECTIONS.map(({ to, label, icon }) => (
         <NavLink
           key={to}
           to={to}
           aria-label={label}
           className={({ isActive }) =>
-            `flex items-center gap-1.5 rounded-full px-1.5 py-1.5 text-sm font-bold transition min-[400px]:px-2.5 sm:px-3 ${
+            `flex items-center gap-1.5 border-b-2 px-1.5 pt-1.5 pb-1 text-sm font-semibold transition min-[400px]:px-2 sm:px-2.5 ${
               isActive
-                ? "bg-base-100 shadow-sm"
-                : "text-base-content/60 dark:text-base-content/80 hover:text-base-content dark:hover:text-base-content"
+                ? "border-primary text-base-content"
+                : "border-transparent text-base-content/50 dark:text-base-content/65 hover:text-base-content dark:hover:text-base-content"
             }`
           }
         >
@@ -214,7 +214,7 @@ export default function TopBar({ userPhoto, onSignOut }: TopBarProps) {
   return (
     <div className="flex justify-between items-center gap-2 py-2 sm:py-4">
       <h1 className="text-2xl font-extrabold tracking-tight ml-2 sm:ml-0">
-        Journal8
+        Journal<span className="text-primary">8</span>
       </h1>
 
       <div className="flex items-center">
