@@ -19,6 +19,8 @@ export interface Meal {
   source_url: string | null;
   // 1 to 5 stars; null (or missing, in older caches) for not rated.
   rating?: number | null;
+  // Your own notes: what you'd do differently, how it turned out.
+  notes?: string | null;
   created_at: string;
 }
 
@@ -48,7 +50,7 @@ const DEFAULT_SETTINGS: MealSettings = {
 export const DEFAULT_SERVINGS = 2;
 
 const MEAL_COLUMNS =
-  "id, name, servings, total_minutes, ingredients, steps, source_url, rating, created_at";
+  "id, name, servings, total_minutes, ingredients, steps, source_url, rating, notes, created_at";
 
 interface Cached {
   meals: Meal[];

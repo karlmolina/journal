@@ -74,6 +74,29 @@ export default function useClaudeNotes(userId?: string, enabled = true) {
     [fail],
   );
 
+  // Changing a note Claude already picked up sends it back to Waiting, so the
+  // change gets read.
+  const editNote = useCallback(
+    async (note: ClaudeNote, body: string) => {
+      const edited: ClaudeNote = { ...note, body, done_at: null };
+      const put = (n: ClaudeNote) =>
+        setNotes((prev) => prev.map((x) => (x.id === n.id ? n : x)));
+      setError(null);
+      put(edited);
+      const { error } = await supabase
+        .from(TABLE)
+        .update({ body, done_at: null })
+        .eq("id", note.id);
+      if (error) {
+        put(note);
+        fail("Couldn't save your change to the note.", error);
+        return false;
+      }
+      return true;
+    },
+    [fail],
+  );
+
   const deleteNote = useCallback(
     (note: ClaudeNote) => {
       setNotes((prev) => prev.filter((n) => n.id !== note.id));
@@ -93,5 +116,5 @@ export default function useClaudeNotes(userId?: string, enabled = true) {
     [fail],
   );
 
-  return { notes, error, addNote, deleteNote };
+  return { notes, error, addNote, editNote, deleteNote };
 }

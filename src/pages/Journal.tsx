@@ -25,6 +25,14 @@ import {
   type Entry,
 } from "../functions/journalEntries";
 import useEntrySearch from "../hooks/useEntrySearch";
+import useJournalLabels from "../hooks/useJournalLabels";
+import {
+  LabelFilter,
+  LabelManager,
+  LabelPicker,
+} from "../components/JournalLabels";
+import { highlightMatches, labelsFor } from "../functions/journalLabels";
+import type { SearchResult } from "../functions/journalEntries";
 
 const ENTRY_LIMIT = 10;
 const PLACEHOLDERS = [
@@ -82,6 +90,25 @@ export default function Journal() {
     clearSearchText,
   } = useEntrySearch();
   const [searchOpen, setSearchOpen] = useState(false);
+  const {
+    labels,
+    manual,
+    error: labelError,
+    addLabel,
+    updateLabel,
+    deleteLabel,
+    setManual,
+    entriesWith,
+  } = useJournalLabels(userId);
+  // The label being searched for, and every entry with it.
+  const [labelFilter, setLabelFilter] = useState<string | null>(null);
+  const [labelResults, setLabelResults] = useState<SearchResult[] | null>(
+    null,
+  );
+  // The entry whose labels are being picked, and the labels editor.
+  const [pickerFor, setPickerFor] = useState<Entry | null>(null);
+  const [managing, setManaging] = useState(false);
+  const shownResults = labelFilter ? labelResults : results;
   // The entry box is a compact one-row pill until focused or non-empty.
   const [focused, setFocused] = useState(false);
   // Picked once per page load so the prompt stays steady while typing.
@@ -202,9 +229,45 @@ export default function Journal() {
   }, [userId, loadEntries, saveEntry]);
 
   const toggleSearch = () => {
-    if (searchOpen) clearSearchText();
+    if (searchOpen) {
+      clearSearchText();
+      setLabelFilter(null);
+    }
     setSearchOpen(!searchOpen);
   };
+
+  // Searching for a label opens search, with every entry that has it.
+  const selectLabel = (id: string | null) => {
+    setLabelFilter(id);
+    setLabelResults(null);
+    if (id) {
+      clearSearchText();
+      setSearchOpen(true);
+    }
+  };
+
+  // Looked up again when labels change, e.g. one put on an entry by hand.
+  useEffect(() => {
+    if (!labelFilter) return;
+    let cancelled = false;
+    const label = labels.find((l) => l.id === labelFilter);
+    if (!label) {
+      setLabelFilter(null);
+      return;
+    }
+    entriesWith(labelFilter).then((found) => {
+      if (cancelled || !found) return;
+      setLabelResults(
+        found.map((e) => ({
+          ...e,
+          highlighted: highlightMatches(e.text, label.pattern),
+        })),
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [labelFilter, labels, manual, entriesWith]);
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
@@ -232,8 +295,8 @@ export default function Journal() {
   // Search results are bottom-anchored like the journal: newest nearest the input.
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (el && results) el.scrollTop = el.scrollHeight;
-  }, [results]);
+    if (el && shownResults) el.scrollTop = el.scrollHeight;
+  }, [shownResults]);
 
   // Whether the list is scrolled to the newest entry, so it can stay there
   // when the list gets shorter (keyboard opening, entry box expanding).
@@ -264,7 +327,7 @@ export default function Journal() {
 
   const holdBottomOnFocus = () => {
     const el = scrollRef.current;
-    if (!el || results) return;
+    if (!el || shownResults) return;
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
     if (!atBottom.current && distance >= 8) return;
     atBottom.current = true;
@@ -360,30 +423,39 @@ export default function Journal() {
           className="h-full overflow-y-auto overscroll-contain scrollbar-none"
         >
           {(loading === "older" || (loading && entries.length === 0)) &&
-            !results && (
+            !shownResults && (
               <div className="flex justify-center py-4 text-base-content/40">
                 <span className="loading loading-spinner loading-md"></span>
               </div>
             )}
 
-          {results ? (
+          {labelFilter && !labelResults ? (
+            <div className="flex justify-center py-4 text-base-content/40">
+              <span className="loading loading-spinner loading-md"></span>
+            </div>
+          ) : shownResults ? (
             <div className="flex flex-col pb-1">
-              {results.length === 0 && !searching ? (
+              {shownResults.length === 0 && (labelFilter || !searching) ? (
                 <EmptyState
                   title="No matching entries"
-                  hint="Try a different word or phrase."
+                  hint={
+                    labelFilter
+                      ? "No entries have this label yet."
+                      : "Try a different word or phrase."
+                  }
                 />
               ) : (
-                [...results]
-                  .reverse()
-                  .map(({ id, text, highlighted, createdAt }) => (
-                    <JournalEntry
-                      key={id}
-                      text={text}
-                      highlighted={highlighted}
-                      createdAt={new Date(createdAt)}
-                    />
-                  ))
+                [...shownResults].reverse().map((entry) => (
+                  <JournalEntry
+                    key={entry.id}
+                    text={entry.text}
+                    highlighted={entry.highlighted}
+                    createdAt={new Date(entry.createdAt)}
+                    labels={labelsFor(entry, labels, manual)}
+                    onLabel={selectLabel}
+                    onEditLabels={() => setPickerFor(entry)}
+                  />
+                ))
               )}
             </div>
           ) : entries.length === 0 && unsaved.length === 0 && !loading ? (
@@ -393,12 +465,15 @@ export default function Journal() {
             />
           ) : (
             <div className="flex flex-col pb-1">
-              {[...entries].reverse().map(({ id, text, createdAt }, i) => (
+              {[...entries].reverse().map((entry, i) => (
                 <JournalEntry
-                  key={id}
-                  text={text}
-                  createdAt={new Date(createdAt)}
+                  key={entry.id}
+                  text={entry.text}
+                  createdAt={new Date(entry.createdAt)}
                   refProp={i === 0 ? lastEntryRef : undefined}
+                  labels={labelsFor(entry, labels, manual)}
+                  onLabel={selectLabel}
+                  onEditLabels={() => setPickerFor(entry)}
                 />
               ))}
               {[...unsaved].reverse().map((entry) => (
@@ -413,7 +488,7 @@ export default function Journal() {
             </div>
           )}
         </div>
-        {showJumpDown && !results && (
+        {showJumpDown && !shownResults && (
           <button
             type="button"
             onClick={jumpToBottom}
@@ -440,17 +515,27 @@ export default function Journal() {
 
       <div ref={dockRef} className="shrink-0">
         {searchOpen ? (
-          <JournalSearchBar
-            text={searchText}
-            searching={searching}
-            onChange={(value) => {
-              setSearchText(value);
-              if (!value) setResults(null);
-            }}
-            onSubmit={handleSearch}
-            onClear={clearSearchText}
-            onClose={toggleSearch}
-          />
+          <>
+            <LabelFilter
+              labels={labels}
+              selected={labelFilter}
+              onSelect={selectLabel}
+              onManage={() => setManaging(true)}
+            />
+            <JournalSearchBar
+              text={searchText}
+              searching={searching}
+              onChange={(value) => {
+                setSearchText(value);
+                if (!value) setResults(null);
+                // Typing searches words instead of the label.
+                if (value) setLabelFilter(null);
+              }}
+              onSubmit={handleSearch}
+              onClear={clearSearchText}
+              onClose={toggleSearch}
+            />
+          </>
         ) : (
           <form
             onSubmit={handleSubmit}
@@ -530,6 +615,27 @@ export default function Journal() {
           </form>
         )}
       </div>
+      {pickerFor && (
+        <LabelPicker
+          text={pickerFor.text}
+          labels={labels}
+          shown={labelsFor(pickerFor, labels, manual)}
+          onToggle={(labelId, on) => setManual(pickerFor.id, labelId, on)}
+          onManage={() => setManaging(true)}
+          onClose={() => setPickerFor(null)}
+        />
+      )}
+      {managing && (
+        <LabelManager
+          labels={labels}
+          sample={entries.map((e) => e.text)}
+          error={labelError}
+          onAdd={addLabel}
+          onUpdate={updateLabel}
+          onDelete={deleteLabel}
+          onClose={() => setManaging(false)}
+        />
+      )}
     </div>
   );
 }

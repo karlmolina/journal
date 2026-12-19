@@ -66,6 +66,8 @@ interface SetTimerProps {
   prefillFor: (exercise: string) => Partial<SetInput>;
   // A nudge up from last time for an exercise's first set, if there is one.
   progression?: (exercise: string) => ProgressionChoice | undefined;
+  // What you did the last time you did an exercise, in one line.
+  lastTime?: (exercise: string) => string | null;
   // Rest after a set, and the exercise to do next when it's in a superset.
   // `planDone` when it was the plan's last set: nothing is left to rest for.
   afterSet: (set: SetInput) => {
@@ -139,6 +141,7 @@ export default function SetTimer({
   suggestions,
   prefillFor,
   progression,
+  lastTime,
   afterSet,
   sideFor,
   lookup,
@@ -471,6 +474,7 @@ export default function SetTimer({
       target={going ? (setLabel ?? target) : target}
       notes={notes}
       goal={goal}
+      last={exerciseName ? lastTime?.(exerciseName) : null}
       lookup={lookup}
       exerciseNotes={exerciseNotes}
       // A plan's exercises add notes from their Options drawer.

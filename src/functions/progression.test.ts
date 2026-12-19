@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Workout, WorkoutSet } from "../hooks/useWorkouts";
 import { doneSet, exercise } from "../test/workoutHarness";
-import { progressionFor, topReps, withProgression } from "./progression";
+import {
+  describeSets,
+  lastTimeSummary,
+  progressionFor,
+  topReps,
+  withProgression,
+} from "./progression";
 
 const workout = (id: string, sets: WorkoutSet[]): Workout => ({
   id,
@@ -134,5 +140,44 @@ describe("withProgression", () => {
       duration_seconds: null,
     });
     expect(withProgression(base, undefined, false)).toBe(base);
+  });
+});
+
+describe("lastTimeSummary", () => {
+  const now = new Date("2026-12-19T12:00:00Z");
+
+  it("says the sets of the last workout with the exercise", () => {
+    const older = workout("a", sets(3, { reps: 8, weight: 95 }));
+    const last = {
+      ...workout("b", [
+        doneSet("Squat", { reps: 10, weight: 100 }),
+        doneSet("Squat", { reps: 10, weight: 100 }),
+        doneSet("Squat", { reps: 8, weight: 100 }),
+      ]),
+      started_at: "2026-12-15T18:00:00Z",
+    };
+    expect(lastTimeSummary("squat", [last, older], undefined, now)).toMatch(
+      /^Last time, Dec 1[45]: 10, 10, 8 reps at 100 lb$/,
+    );
+  });
+
+  it("skips today's workout and exercises never done", () => {
+    const t = today(sets(2, { reps: 5, weight: 100 }));
+    expect(lastTimeSummary("Squat", [t], "today", now)).toBeNull();
+  });
+
+  it("lists weights that changed and holds", () => {
+    expect(
+      describeSets([
+        doneSet("Squat", { reps: 10, weight: 100 }),
+        doneSet("Squat", { reps: 8, weight: 105 }),
+      ]),
+    ).toBe("10 at 100, 8 at 105 lb");
+    expect(
+      describeSets([
+        doneSet("Plank", { reps: null, weight: null, duration_seconds: 45 }),
+        doneSet("Plank", { reps: null, weight: null, duration_seconds: 40 }),
+      ]),
+    ).toBe("45, 40 sec");
   });
 });

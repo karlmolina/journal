@@ -34,7 +34,16 @@ export default function ClaudeNotes() {
   const { user } = useAuth();
   const [open, setOpen] = useDraft(SCOPE, "open", false);
   const [text, setText] = useDraft(SCOPE, "text", "");
-  const { notes, error, addNote, deleteNote } = useClaudeNotes(user?.id, open);
+  const { notes, error, addNote, editNote, deleteNote } = useClaudeNotes(
+    user?.id,
+    open,
+  );
+  // The note being changed, and its unsaved text.
+  const [editing, setEditing] = useDraft<{ id: string; text: string } | null>(
+    SCOPE,
+    "editing",
+    null,
+  );
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -50,7 +59,6 @@ export default function ClaudeNotes() {
     // Back at its start value, the draft is dropped; put it back on failure.
     setText("");
     if (!(await addNote(body))) setText(body);
-    textareaRef.current?.focus();
   };
 
   if (!user) return null;
@@ -129,10 +137,14 @@ export default function ClaudeNotes() {
                   if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save();
                 }}
               />
+              {/* Pressing Save doesn't take focus from the box, so the
+                  keyboard stays up instead of dropping and coming back. */}
               <button
                 type="submit"
                 className="btn btn-primary rounded-full font-bold self-end px-6"
                 disabled={!text.trim()}
+                onPointerDown={(e) => e.preventDefault()}
+                onMouseDown={(e) => e.preventDefault()}
               >
                 Save note
               </button>
@@ -149,15 +161,76 @@ export default function ClaudeNotes() {
                       note.done_at ? "opacity-60" : ""
                     }`}
                   >
-                    <div className="flex-1 min-w-0">
-                      <p className="whitespace-pre-wrap break-words text-sm font-medium">
-                        {note.body}
-                      </p>
-                      <p className="text-xs text-base-content/55 dark:text-base-content/70 mt-1">
-                        {formatNoteTime(note.created_at)} ·{" "}
-                        {note.done_at ? "Picked up by Claude" : "Waiting"}
-                      </p>
-                    </div>
+                    {editing?.id === note.id ? (
+                      <form
+                        className="flex-1 min-w-0 flex flex-col gap-2 pr-2"
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          const body = editing.text.trim();
+                          if (!body) return;
+                          setEditing(null);
+                          if (!(await editNote(note, body)))
+                            setEditing({ id: note.id, text: body });
+                        }}
+                      >
+                        <textarea
+                          autoFocus
+                          rows={3}
+                          aria-label="Edit note"
+                          className="w-full resize-none rounded-lg bg-base-100 dark:bg-base-300 px-2.5 py-2 text-sm font-medium outline-none ring-1 ring-base-content/15 focus:ring-base-content/30"
+                          value={editing.text}
+                          onChange={(e) =>
+                            setEditing({ id: note.id, text: e.target.value })
+                          }
+                          onFocus={(e) =>
+                            e.currentTarget.setSelectionRange(
+                              e.currentTarget.value.length,
+                              e.currentTarget.value.length,
+                            )
+                          }
+                        />
+                        <div className="flex justify-end gap-1">
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-ghost rounded-full font-bold"
+                            onClick={() => setEditing(null)}
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            className="btn btn-sm btn-primary rounded-full font-bold px-4"
+                            disabled={
+                              !editing.text.trim() ||
+                              editing.text.trim() === note.body
+                            }
+                          >
+                            Save
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <button
+                        type="button"
+                        className="flex-1 min-w-0 text-left cursor-pointer"
+                        aria-label={`Edit note: ${note.body}`}
+                        onClick={() =>
+                          setEditing({ id: note.id, text: note.body })
+                        }
+                      >
+                        <p className="whitespace-pre-wrap break-words text-sm font-medium">
+                          {note.body}
+                        </p>
+                        <p className="text-xs text-base-content/55 dark:text-base-content/70 mt-1">
+                          {formatNoteTime(note.created_at)} ·{" "}
+                          {note.done_at ? "Picked up by Claude" : "Waiting"}
+                          {" · "}
+                          <span className="underline underline-offset-2">
+                            Edit
+                          </span>
+                        </p>
+                      </button>
+                    )}
                     <button
                       type="button"
                       aria-label="Delete note"

@@ -63,6 +63,7 @@ import SetTimer, {
   type TimerPhase,
 } from "./SetTimer";
 import ExerciseHowTo from "./ExerciseHowTo";
+import { LastTime } from "./ExerciseHeader";
 import SupersetGroup from "./SupersetGroup";
 import { DragSortList, Grip } from "../DragSort";
 import type { DragSort } from "../../hooks/useDragSort";
@@ -100,6 +101,8 @@ interface ActiveWorkoutProps {
   prefillFor: (exercise: string) => Partial<SetInput>;
   // A nudge up from last time for an exercise's first set, if there is one.
   progression?: (exercise: string) => ProgressionChoice | undefined;
+  // What you did the last time you did an exercise, in one line.
+  lastTime?: (exercise: string) => string | null;
   // Whether an exercise is done one side at a time.
   isUnilateral: (exercise: string) => boolean;
   // The library entry for an exercise, for its description.
@@ -151,6 +154,7 @@ export default function ActiveWorkout({
   timerKey,
   prefillFor,
   progression,
+  lastTime,
   isUnilateral,
   lookup,
   exerciseNotes,
@@ -485,6 +489,7 @@ export default function ActiveWorkout({
       suggestions={suggestions}
       prefillFor={prefillFor}
       progression={progression}
+      lastTime={lastTime}
       afterSet={afterSet}
       sideFor={sideFor}
       lookup={lookup}
@@ -912,6 +917,11 @@ export default function ActiveWorkout({
             <p className="text-sm font-medium text-base-content/60 dark:text-base-content/80">
               Goal: {e.goal}
             </p>
+          )}
+          {!complete && lastTime?.(e.name) && (
+            <div className="text-sm text-base-content/60 dark:text-base-content/80">
+              <LastTime text={lastTime(e.name)!} />
+            </div>
           )}
         </div>
         {!complete && <ExerciseHowTo exercise={lookup(e.name)} />}

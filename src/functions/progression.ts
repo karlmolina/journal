@@ -43,6 +43,60 @@ function lastTime(name: string, history: Workout[]): WorkoutSet[] {
   return [];
 }
 
+const sameAll = (xs: (number | null)[]) => xs.every((x) => x === xs[0]);
+
+// What you did the last time you did an exercise, in one line like
+// "Last time, Dec 15: 10, 10, 8 reps at 45 lb". Workouts in `history` other
+// than `skipId` (today's) count; null when it's never been done.
+export function lastTimeSummary(
+  name: string,
+  history: Workout[],
+  skipId?: string,
+  now: Date = new Date(),
+): string | null {
+  const k = nameKey(name);
+  for (const w of history) {
+    if (w.id === skipId) continue;
+    const sets = w.workout_sets.filter((s) => nameKey(s.exercise_name) === k);
+    if (sets.length === 0) continue;
+    const day = new Date(w.started_at);
+    const date = day.toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+      ...(day.getFullYear() !== now.getFullYear() && { year: "numeric" }),
+    });
+    return `Last time, ${date}: ${describeSets(sets)}`;
+  }
+  return null;
+}
+
+// "10, 10, 8 reps at 45 lb", "10 at 45, 8 at 50 lb", "45, 40 sec" or
+// "3 sets" when nothing was counted.
+export function describeSets(sets: WorkoutSet[]): string {
+  const side = (s: WorkoutSet) => (s.side ? ` ${s.side[0].toUpperCase()}` : "");
+  const weights = sets.map((s) => s.weight);
+  const weighted = weights.some((x) => x != null && x > 0);
+  if (sets.every((s) => s.reps == null) && sets.some((s) => s.duration_seconds != null)) {
+    const times = sets
+      .map((s) => `${s.duration_seconds ?? "?"}${side(s)}`)
+      .join(", ");
+    const at = weighted && sameAll(weights) ? ` at ${weights[0]} ${WEIGHT_UNIT}` : "";
+    return `${times} sec${at}`;
+  }
+  if (sets.every((s) => s.reps == null))
+    return unit(sets.length, "set", "sets");
+  if (!weighted || sameAll(weights)) {
+    const reps = sets.map((s) => `${s.reps ?? "?"}${side(s)}`).join(", ");
+    const at = weighted ? ` at ${weights[0]} ${WEIGHT_UNIT}` : "";
+    return `${reps} reps${at}`;
+  }
+  return (
+    sets
+      .map((s) => `${s.reps ?? "?"}${side(s)} at ${s.weight ?? 0}`)
+      .join(", ") + ` ${WEIGHT_UNIT}`
+  );
+}
+
 // What to try today after last time, or null when there's nothing to nudge:
 // no plan target, sets already done today, or a set fell short last time.
 export function progressionFor(
