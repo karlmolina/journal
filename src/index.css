@@ -379,8 +379,10 @@ h3,
     color-mix(in oklab, var(--color-base-content) 9%, transparent);
 }
 
-/* No long-press text selection or iOS Look Up (dictionary) popup on app
-   screens you hold and tap, like the workout cards. Fields still select. */
+/* On <body>: no long-press text selection, so no word lookup or dictionary
+   popup on Android (Chrome's Touch to Search, the selection menu's Define)
+   or iOS (Look Up) when you hold or tap text, like a workout card mid-set.
+   Fields you type in still select. */
 .no-lookup {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
