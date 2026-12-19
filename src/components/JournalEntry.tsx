@@ -1,4 +1,6 @@
 import formatDate from "../functions/formatDate";
+import type { ShownLabel } from "../functions/journalLabels";
+import { LabelTag } from "./JournalLabels";
 
 // The database wraps search matches in these private-use characters.
 const MATCH_START = "\ue000";
@@ -31,6 +33,11 @@ interface JournalEntryProps {
   // Set while the entry hasn't been confirmed saved.
   status?: "saving" | "failed";
   onRetry?: () => void;
+  // Its labels; tapping one finds every entry with it.
+  labels?: ShownLabel[];
+  onLabel?: (labelId: string) => void;
+  // Opens the labels picker for this entry.
+  onEditLabels?: () => void;
 }
 
 export default function JournalEntry({
@@ -40,6 +47,9 @@ export default function JournalEntry({
   refProp,
   status,
   onRetry,
+  labels = [],
+  onLabel,
+  onEditLabels,
 }: JournalEntryProps) {
   return (
     <div
@@ -66,10 +76,31 @@ export default function JournalEntry({
             </button>
           </>
         )}
+        {onEditLabels && (
+          <button
+            type="button"
+            className="ml-auto px-1 cursor-pointer text-base-content/45 dark:text-base-content/55 hover:text-primary"
+            onClick={onEditLabels}
+            aria-label="Labels"
+          >
+            + Label
+          </button>
+        )}
       </div>
       <p className="mt-1 whitespace-pre-wrap font-serif text-lg leading-relaxed text-base-content/90 dark:text-[color-mix(in_oklab,var(--color-base-content),white_45%)]">
         {highlighted ? renderHighlighted(highlighted) : text}
       </p>
+      {labels.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {labels.map((l) => (
+            <LabelTag
+              key={l.id}
+              label={l}
+              onClick={onLabel && (() => onLabel(l.id))}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

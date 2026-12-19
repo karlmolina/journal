@@ -220,45 +220,6 @@ export default function TopBar({ userPhoto, onSignOut }: TopBarProps) {
       <div className="flex items-center">
         <SectionTabs />
 
-        {/* Theme dropdown */}
-        <div className="dropdown dropdown-end ml-1">
-          <button
-            tabIndex={0}
-            className="btn btn-ghost btn-circle"
-            aria-label="Change theme"
-          >
-            <ThemeSwatch theme="light" />
-          </button>
-          <ul
-            tabIndex={0}
-            className="menu-sm menu flex-nowrap bg-base-100 rounded-2xl shadow-lg dropdown-content max-h-[80vh] overflow-y-auto w-55 border border-base-content/10 mt-1 p-1.5 font-medium"
-          >
-            {themes.map((theme) => (
-              <li key={theme}>
-                {/* theme-change automatically switches theme and saves in localStorage */}
-                <button
-                  className="gap-3 px-2 py-2 capitalize"
-                  data-set-theme={theme}
-                  data-act-class="[&_svg]:visible"
-                >
-                  <ThemeSwatch theme={theme} />
-                  <div className="truncate">{theme}</div>{" "}
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="currentColor"
-                    className="invisible h-3 w-3 shrink-0"
-                  >
-                    <path d="M20.285 2l-11.285 11.567-5.286-5.011-3.714 3.716 9 8.728 15-15.285z"></path>
-                  </svg>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-
         {/* Profile dropdown. The photo fills its button while the other icons are
             small glyphs, so it is inset and given extra margin to look evenly
             spaced. */}
@@ -288,13 +249,47 @@ export default function TopBar({ userPhoto, onSignOut }: TopBarProps) {
 
           <ul
             tabIndex={0}
-            className="menu dropdown-content bg-base-100 rounded-2xl mt-2 w-52 p-1.5 shadow-lg border border-base-content/10 font-medium"
+            className="menu flex-nowrap dropdown-content bg-base-100 rounded-2xl mt-2 w-56 max-h-[80vh] overflow-y-auto p-1.5 shadow-lg border border-base-content/10 font-medium"
           >
             {membership?.admin && (
               <li>
                 <Link to="/invites">Invites</Link>
               </li>
             )}
+            {/* Theme picker, folded under the profile menu. */}
+            <li>
+              <details>
+                <summary className="gap-3">
+                  <ThemeSwatch theme="light" />
+                  Theme
+                </summary>
+                <ul className="menu-sm">
+                  {themes.map((theme) => (
+                    <li key={theme}>
+                      {/* theme-change switches the theme and saves it in localStorage */}
+                      <button
+                        className="gap-3 px-2 py-2 capitalize"
+                        data-set-theme={theme}
+                        data-act-class="[&_svg]:visible"
+                      >
+                        <ThemeSwatch theme={theme} />
+                        <div className="truncate flex-1 text-left">{theme}</div>
+                        <svg
+                          xmlns="http://www.w3.org/2000/svg"
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="currentColor"
+                          className="invisible h-3 w-3 shrink-0"
+                        >
+                          <path d="M20.285 2l-11.285 11.567-5.286-5.011-3.714 3.716 9 8.728 15-15.285z"></path>
+                        </svg>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </li>
             <li>
               <button onClick={onSignOut}>Sign out</button>
             </li>

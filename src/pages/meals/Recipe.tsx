@@ -222,6 +222,107 @@ function RecipeStars({
   );
 }
 
+// Your own notes on a recipe: what you'd change next time, how it went.
+// Shown as text; Edit (or Add a note) opens a box. Unsaved text is kept.
+function RecipeNotes({
+  mealId,
+  notes,
+  onSave,
+}: {
+  mealId: string;
+  notes: string;
+  onSave: (notes: string | null) => Promise<boolean>;
+}) {
+  const scope = `recipe:${mealId}:notes`;
+  const [editing, setEditing] = useDraft(scope, "editing", false);
+  const [text, setText] = useDraft(scope, "text", notes);
+  const [busy, setBusy] = useState(false);
+
+  const save = async () => {
+    setBusy(true);
+    const ok = await onSave(text.trim() || null);
+    setBusy(false);
+    if (ok) {
+      clearDraft(scope);
+      setEditing(false);
+    }
+  };
+
+  return (
+    <section className="flex flex-col gap-2 px-1" aria-label="Your notes">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-bold">Your notes</h3>
+        {!editing && notes && (
+          <button
+            type="button"
+            className="text-sm font-bold text-base-content/55 dark:text-base-content/75"
+            onClick={() => {
+              setText(notes);
+              setEditing(true);
+            }}
+          >
+            Edit
+          </button>
+        )}
+      </div>
+      {editing ? (
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save();
+          }}
+        >
+          <textarea
+            autoFocus
+            rows={4}
+            aria-label="Your notes"
+            className={`${fieldClass} min-h-24 py-2 leading-snug`}
+            placeholder="What you'd do differently, how it turned out…"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <div className="flex gap-2 justify-end">
+            <button
+              type="button"
+              className="btn btn-ghost rounded-full font-bold"
+              onClick={() => {
+                clearDraft(scope);
+                setText(notes);
+                setEditing(false);
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn btn-primary rounded-full font-bold px-6"
+              disabled={busy || text.trim() === notes.trim()}
+            >
+              Save notes
+            </button>
+          </div>
+        </form>
+      ) : notes ? (
+        <p className="whitespace-pre-wrap break-words font-medium leading-snug">
+          {notes}
+        </p>
+      ) : (
+        <button
+          type="button"
+          className="self-start text-sm font-bold text-primary"
+          onClick={() => {
+            setText("");
+            setEditing(true);
+          }}
+        >
+          + Add a note
+        </button>
+      )}
+    </section>
+  );
+}
+
 // One ingredient of the recipe. Tap an amount to show it in another unit,
 // like coconut milk in cans.
 function IngredientRow({
@@ -414,6 +515,12 @@ export default function Recipe({ mealId }: { mealId: string }) {
           planned meals, or edit it to paste a link or write it in.
         </p>
       )}
+
+      <RecipeNotes
+        mealId={meal.id}
+        notes={meal.notes ?? ""}
+        onSave={(notes) => updateMeal(meal.id, { notes })}
+      />
 
       <div className="flex flex-wrap gap-2">
         {!planned && (

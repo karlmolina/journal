@@ -49,6 +49,7 @@ import { nameKey } from "../../functions/exerciseName";
 import { removeFromPlanDay, withoutExercise } from "../../functions/planEditor";
 import { queueDelete } from "../../functions/undoDelete";
 import useProgression from "../../hooks/useProgression";
+import { lastTimeSummary } from "../../functions/progression";
 import { exerciseSuggestions } from "../../functions/exerciseSuggestions";
 
 // Only today's workout can be picked back up; an older one is history.
@@ -542,6 +543,12 @@ export default function Session() {
     planned?.session.exercises,
   );
 
+  // What you did the last time you did an exercise, for its card.
+  const lastTime = useCallback(
+    (name: string) => lastTimeSummary(name, history, active?.id),
+    [history, active?.id],
+  );
+
   // A past workout's supersets: its own, or else its plan session's.
   // "Day 2 · Upper body" for a workout that followed a plan day.
   const planDayOf = useCallback(
@@ -646,6 +653,7 @@ export default function Session() {
             timerKey={`set_timer_${userId}`}
             prefillFor={prefillFor}
             progression={progression}
+            lastTime={lastTime}
             isUnilateral={isUnilateral}
             lookup={lookup}
             exerciseNotes={exerciseNotes}

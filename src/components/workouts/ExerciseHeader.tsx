@@ -9,18 +9,31 @@ export function PlanLines({
   target,
   notes,
   goal,
+  last,
 }: {
   target?: string;
   notes?: string;
   goal?: string;
+  // What you did last time, like "Last time, Dec 15: 10, 10, 8 reps".
+  last?: string | null;
 }) {
-  if (!target && !notes && !goal) return null;
+  if (!target && !notes && !goal && !last) return null;
   return (
     <div className="flex flex-col gap-0.5 text-sm text-base-content/60 dark:text-base-content/80">
       {target && <p className="font-semibold tabular-nums">{target}</p>}
+      {last && <LastTime text={last} />}
       {notes && <p className="font-medium">{notes}</p>}
       {goal && <p className="font-medium">Goal: {goal}</p>}
     </div>
+  );
+}
+
+// What you did the last time you did this exercise.
+export function LastTime({ text }: { text: string }) {
+  return (
+    <p className="font-medium tabular-nums" data-last-time>
+      {text}
+    </p>
   );
 }
 
@@ -38,8 +51,10 @@ export default function ExerciseHeader({
   canAddNote = true,
   title,
   below,
+  last,
 }: {
   name: string;
+  last?: string | null;
   target?: string;
   notes?: string;
   goal?: string;
@@ -62,7 +77,7 @@ export default function ExerciseHeader({
           </p>
         )}
       </div>
-      <PlanLines target={target} notes={notes} goal={goal} />
+      <PlanLines target={target} notes={notes} goal={goal} last={last} />
       {below}
       <div className="w-full mt-2 flex flex-col gap-2 text-left">
         <ExerciseHowTo exercise={lookup?.(name)} />
