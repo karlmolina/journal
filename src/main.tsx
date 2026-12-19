@@ -13,6 +13,7 @@ import RememberPage from "./components/RememberPage";
 import UndoToast from "./components/UndoToast";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { reportError, reportUncaughtErrors } from "./functions/reportError";
+import { withChunkRetry } from "./functions/chunkReload";
 import "./index.css";
 import { AuthProvider } from "./context/AuthProvider";
 import Root from "./components/ThemeRoot";
@@ -26,19 +27,19 @@ const workoutPages = {
   progress: () => import("./pages/workouts/Progress"),
   plan: () => import("./pages/workouts/Plan"),
 };
-const Session = React.lazy(workoutPages.session);
-const Library = React.lazy(workoutPages.library);
-const Injuries = React.lazy(workoutPages.injuries);
-const Progress = React.lazy(workoutPages.progress);
-const Plan = React.lazy(workoutPages.plan);
+const Session = React.lazy(withChunkRetry(workoutPages.session));
+const Library = React.lazy(withChunkRetry(workoutPages.library));
+const Injuries = React.lazy(withChunkRetry(workoutPages.injuries));
+const Progress = React.lazy(withChunkRetry(workoutPages.progress));
+const Plan = React.lazy(withChunkRetry(workoutPages.plan));
 
 // Sleep is its own section, loaded the same way.
 const sleepPage = () => import("./pages/Sleep");
-const Sleep = React.lazy(sleepPage);
+const Sleep = React.lazy(withChunkRetry(sleepPage));
 
 // Goals too.
 const goalsPage = () => import("./pages/Goals");
-const Goals = React.lazy(goalsPage);
+const Goals = React.lazy(withChunkRetry(goalsPage));
 
 // So are meals, with their own tabs like workouts.
 const mealPages = {
@@ -49,12 +50,12 @@ const mealPages = {
   library: () => import("./pages/meals/Library"),
   share: () => import("./pages/meals/Share"),
 };
-const Meals = React.lazy(mealPages.shell);
-const MealPlan = React.lazy(mealPages.plan);
-const Groceries = React.lazy(mealPages.groceries);
-const AtHome = React.lazy(mealPages.home);
-const MealLibrary = React.lazy(mealPages.library);
-const MealShare = React.lazy(mealPages.share);
+const Meals = React.lazy(withChunkRetry(mealPages.shell));
+const MealPlan = React.lazy(withChunkRetry(mealPages.plan));
+const Groceries = React.lazy(withChunkRetry(mealPages.groceries));
+const AtHome = React.lazy(withChunkRetry(mealPages.home));
+const MealLibrary = React.lazy(withChunkRetry(mealPages.library));
+const MealShare = React.lazy(withChunkRetry(mealPages.share));
 
 const prefetchPages = () =>
   [

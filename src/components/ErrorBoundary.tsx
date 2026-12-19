@@ -1,4 +1,5 @@
 import React from "react";
+import { refreshAndReload } from "../functions/chunkReload";
 
 // A crash while rendering would otherwise leave a blank page. This shows what
 // went wrong and a way back; the error itself is reported by the root's
@@ -29,7 +30,7 @@ export default class ErrorBoundary extends React.Component<
         <button
           type="button"
           className="btn btn-primary rounded-full font-bold"
-          onClick={() => location.reload()}
+          onClick={() => void refreshAndReload(error)}
         >
           Reload
         </button>
