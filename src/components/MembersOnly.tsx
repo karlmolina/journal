@@ -14,7 +14,7 @@ export default function MembersOnly({
   admin?: boolean;
   children: React.ReactNode;
 }) {
-  const { user, membership } = useAuth();
+  const { user, loading, membership } = useAuth();
   const member = membership?.member === true;
 
   // Already a member (e.g. opened an invite link while signed in): the code
@@ -23,10 +23,12 @@ export default function MembersOnly({
     if (member) clearPendingInvite();
   }, [member]);
 
-  // Signed-out visitors are redirected by the auth hook.
-  if (!user) return <>{children}</>;
+  // Signed out: the page can't load or save anything without an account, so
+  // send them to sign in. Opening a page straight away (a bookmark, the
+  // installed app) never had a user for the auth hook to redirect from.
+  if (!user && !loading) return <Navigate to="/signin" replace />;
 
-  if (!membership)
+  if (!user || !membership)
     return (
       <div className="flex justify-center items-center h-dvh">
         <span
