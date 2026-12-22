@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Exercise } from "../hooks/useExercises";
 import type { Workout, WorkoutSet } from "../hooks/useWorkouts";
 import type { ExerciseRating } from "../hooks/useExerciseRatings";
-import { recommendExercises } from "./recommend";
+import { recommendExercises, unfinishedLastTime } from "./recommend";
+import type { WorkoutPlan } from "../hooks/useWorkoutPlans";
 import { nameKey } from "./exerciseName";
 
 const lib = (
@@ -109,5 +110,69 @@ describe("recommended exercises", () => {
     expect(names).not.toContain("Leg curl");
     expect(names).not.toContain("Row");
     expect(names).toContain("Bench press");
+  });
+});
+
+describe("unfinished last time", () => {
+  const plan = {
+    id: "p1",
+    plan: {
+      sessions: [
+        {
+          day: "Day 1",
+          focus: "",
+          duration_minutes: 30,
+          exercises: [
+            { name: "Squat", sets: 3, reps: "5", rest_seconds: 90, notes: "" },
+            { name: "Row", sets: 3, reps: "10", rest_seconds: 60, notes: "" },
+            {
+              name: "Leg curl",
+              sets: 2,
+              reps: "10",
+              rest_seconds: 60,
+              notes: "",
+            },
+          ],
+        },
+      ],
+    },
+  } as unknown as WorkoutPlan;
+  const last = {
+    ...workout(1, "Squat", "Squat", "Squat", "Row"),
+    plan_id: "p1",
+    plan_session: 0,
+    plan_changes: { removed: [2] },
+  } as Workout;
+
+  it("lists the plan exercises with sets left, taken out ones too", () => {
+    const left = unfinishedLastTime([last], [plan], NOW);
+    expect(left.map((u) => [u.planned.name, u.planned.sets, u.done])).toEqual([
+      ["Row", 2, 1],
+      ["Leg curl", 2, 0],
+    ]);
+  });
+
+  it("puts them first in the recommendations", () => {
+    const recs = recommendExercises({
+      library,
+      history: [last],
+      lookup,
+      ratingOf: () => undefined,
+      unfinished: unfinishedLastTime([last], [plan], NOW),
+      now: NOW,
+    });
+    expect(recs.slice(0, 2).map((r) => r.exercise.name)).toEqual([
+      "Row",
+      "Leg curl",
+    ]);
+    expect(recs[0].reasons[0]).toBe("1 of 3 sets done yesterday");
+    expect(recs[1].planned?.sets).toBe(2);
+    expect(recs.filter((r) => r.exercise.name === "Row")).toHaveLength(1);
+  });
+
+  it("ignores old workouts", () => {
+    expect(
+      unfinishedLastTime([{ ...last, started_at: daysBack(20) }], [plan], NOW),
+    ).toEqual([]);
   });
 });

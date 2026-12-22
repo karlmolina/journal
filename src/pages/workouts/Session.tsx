@@ -41,7 +41,10 @@ import {
   setsDone,
   dislikedNames,
 } from "../../functions/planProgress";
-import { recommendExercises } from "../../functions/recommend";
+import {
+  recommendExercises,
+  unfinishedLastTime,
+} from "../../functions/recommend";
 import Recommended from "../../components/workouts/Recommended";
 import useExerciseRatings from "../../hooks/useExerciseRatings";
 import { asPlanned } from "../../functions/planEditor";
@@ -502,6 +505,11 @@ export default function Session() {
 
   // Exercises to add at the end of today's workout (see recommendExercises):
   // not the muscles today works, nor the ones the next plan day needs.
+  // What the last plan workout left undone, offered first.
+  const unfinished = useMemo(
+    () => unfinishedLastTime(history, plans),
+    [history, plans],
+  );
   const recommend = useCallback(
     (count: number) =>
       recommendExercises({
@@ -518,19 +526,36 @@ export default function Session() {
           ...(planned?.session.exercises.map((e) => e.name) ?? []),
           ...(active?.workout_sets.map((s) => s.exercise_name) ?? []),
         ],
+        unfinished,
         count,
       }),
-    [byLowerName, active, history, lookup, ratingOf, plans, tomorrow, planned],
+    [
+      byLowerName,
+      active,
+      history,
+      lookup,
+      ratingOf,
+      plans,
+      tomorrow,
+      planned,
+      unfinished,
+    ],
   );
   // Adds the picked ones at the end of today's workout, in the order picked.
-  const addRecommended = (picked: { exercise: Exercise }[]) => {
+  const addRecommended = (
+    picked: { exercise: Exercise; planned?: PlannedExercise }[],
+  ) => {
     if (!active) return;
     const planLength = activeDay?.exercises.length ?? 0;
     let changes = active.plan_changes;
     for (const r of picked) {
       const found = byLowerName.get(nameKey(r.exercise.name));
       if (!found) ensureExercise(r.exercise.name, false);
-      changes = addToWorkoutAfter(changes, planLength, asPlanned(r.exercise));
+      changes = addToWorkoutAfter(
+        changes,
+        planLength,
+        r.planned ?? asPlanned(r.exercise),
+      );
     }
     if (changes) setPlanChanges(changes);
   };

@@ -1,6 +1,8 @@
 import type { Exercise } from "../hooks/useExercises";
 import type { Workout } from "../hooks/useWorkouts";
 import type { ExerciseRating } from "../hooks/useExerciseRatings";
+import type { PlannedExercise, WorkoutPlan } from "../hooks/useWorkoutPlans";
+import { applyPlanChanges, setsDone } from "./planProgress";
 import { nameKey } from "./exerciseName";
 import {
   needsMissingEquipment,
@@ -19,7 +21,70 @@ export interface Recommendation {
   reasons: string[];
   rating?: ExerciseRating;
   score: number;
+  // For one left unfinished last time: the plan's exercise with the sets
+  // still to do, added to today as it is.
+  planned?: PlannedExercise;
 }
+
+// A plan exercise the last plan workout didn't finish.
+export interface Unfinished {
+  // With the sets still to do.
+  planned: PlannedExercise;
+  done: number;
+  of: number;
+  // When that workout was.
+  started_at: string;
+}
+
+// Workouts further back than this don't count as last time.
+const UNFINISHED_DAYS = 10;
+
+// The exercises the last workout that followed a plan day didn't finish:
+// skipped, taken out, or stopped before all their sets.
+export function unfinishedLastTime(
+  history: Workout[],
+  plans: WorkoutPlan[],
+  now = Date.now(),
+): Unfinished[] {
+  const last = history.find(
+    (w) => !w.activity && w.plan_id && w.plan_session != null,
+  );
+  if (!last || daysAgo(Date.parse(last.started_at), now) > UNFINISHED_DAYS)
+    return [];
+  const session = plans.find((p) => p.id === last.plan_id)?.plan.sessions[
+    last.plan_session!
+  ];
+  if (!session) return [];
+  // Taken out of that workout still counts as not done.
+  const changes = last.plan_changes
+    ? { ...last.plan_changes, removed: [] }
+    : null;
+  return applyPlanChanges(session.exercises, changes).flatMap((e) => {
+    const done = setsDone(e, last.workout_sets);
+    if (done >= e.sets) return [];
+    return [
+      {
+        planned: {
+          name: e.name,
+          sets: e.sets - done,
+          reps: e.reps,
+          rest_seconds: e.rest_seconds,
+          notes: e.notes,
+          weight: e.weight ?? null,
+          unilateral: e.unilateral,
+        },
+        done,
+        of: e.sets,
+        started_at: last.started_at,
+      },
+    ];
+  });
+}
+
+const whenLabel = (then: number, now: number) => {
+  const d = daysAgo(then, now);
+  return d === 0 ? "earlier today" : d === 1 ? "yesterday" : `${d} days ago`;
+};
 
 const DAY = 86_400_000;
 const startOfDay = (t: number) => {
@@ -72,6 +137,7 @@ export function recommendExercises({
   disliked = [],
   spare = [],
   skip = [],
+  unfinished = [],
   now = Date.now(),
   count = 6,
 }: {
@@ -85,6 +151,9 @@ export function recommendExercises({
   spare?: string[];
   // Exercises already in today's workout.
   skip?: string[];
+  // Left unfinished last time (see unfinishedLastTime): first in the list,
+  // whatever muscles they work.
+  unfinished?: Unfinished[];
   now?: number;
   count?: number;
 }): Recommendation[] {
@@ -93,6 +162,39 @@ export function recommendExercises({
   const skipKeys = new Set(skip.map(nameKey));
   const spared = new Set(spare.flatMap((n) => trainedGroups(n, lookup)));
   const scored: (Recommendation & { main: string | null })[] = [];
+
+  const leftover: Recommendation[] = [];
+  for (const u of unfinished) {
+    const k = nameKey(u.planned.name);
+    if (dislikedKeys.has(k) || skipKeys.has(k)) continue;
+    skipKeys.add(k);
+    const exercise: Exercise = lookup(u.planned.name) ?? {
+      id: `unfinished:${k}`,
+      user_id: null,
+      name: u.planned.name,
+      category: "strength",
+      purposes: [],
+      body_regions: [],
+      dosage: null,
+      equipment: null,
+      description: null,
+      steps: [],
+      unilateral: u.planned.unilateral ?? false,
+    };
+    const when = whenLabel(Date.parse(u.started_at), now);
+    leftover.push({
+      exercise,
+      reasons: [
+        u.done === 0
+          ? `Not done ${when}`
+          : `${u.done} of ${u.of} sets done ${when}`,
+        `${u.planned.sets} ${u.planned.sets === 1 ? "set" : "sets"} left`,
+      ],
+      rating: ratingOf(exercise.name),
+      score: Infinity,
+      planned: { ...u.planned, name: exercise.name },
+    });
+  }
 
   for (const e of library) {
     const k = nameKey(e.name);
@@ -151,7 +253,7 @@ export function recommendExercises({
   );
 
   // A spread: at most two for one muscle, and two stretches or drills.
-  const picked: Recommendation[] = [];
+  const picked: Recommendation[] = [...leftover];
   const perGroup = new Map<string, number>();
   for (const r of scored) {
     if (picked.length >= count) break;

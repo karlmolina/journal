@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  addWord,
   badPattern,
   highlightMatches,
+  labelRegex,
   labelsFor,
   normalizePattern,
   type JournalLabel,
@@ -14,7 +16,7 @@ const label = (id: string, name: string, pattern: string): JournalLabel => ({
   created_at: "2026-12-19T00:00:00Z",
 });
 
-const sleep = label("s", "Sleep", "sleep|slept|tired");
+const sleep = label("s", "Sleep", "sleep, slept, tired");
 const gym = label("g", "Gym", "");
 
 describe("labelsFor", () => {
@@ -41,25 +43,63 @@ describe("labelsFor", () => {
 
   it("skips patterns that aren't valid", () => {
     const entry = { id: "1", text: "anything" };
-    expect(labelsFor(entry, [label("x", "X", "(")], [])).toEqual([]);
+    expect(labelsFor(entry, [label("x", "X", "a(b")], [])).toEqual([]);
   });
 });
 
 describe("patterns", () => {
-  it("reads a comma list as alternatives", () => {
-    expect(normalizePattern("sleep, slept ,tired")).toBe("sleep|slept|tired");
+  it("tidies the list into commas, old | lists too", () => {
+    expect(normalizePattern("sleep, slept ,tired")).toBe("sleep, slept, tired");
+    expect(normalizePattern("jerked|frotted|jerk")).toBe(
+      "jerked, frotted, jerk",
+    );
     expect(normalizePattern("\\bnap(s)?\\b")).toBe("\\bnap(s)?\\b");
   });
 
+  it("matches every form of each word", () => {
+    const re = labelRegex("jerk off, jog, bake, cry")!;
+    for (const t of [
+      "jerk off",
+      "Jerked off",
+      "jerking  off",
+      "jerks off",
+      "jogged",
+      "jogging",
+      "baked",
+      "baking",
+      "cried",
+      "cries",
+    ])
+      expect(re.test(t), t).toBe(true);
+    for (const t of ["jerky", "berserk", "jerk", "bakery shop"])
+      expect(re.test(t), t).toBe(false);
+  });
+
+  it("matches whole words, unless the word ends in *", () => {
+    expect(labelRegex("bed")!.test("bedtime")).toBe(false);
+    expect(labelRegex("bed")!.test("went to bed")).toBe(true);
+    expect(labelRegex("bed*")!.test("bedtime")).toBe(true);
+  });
+
+  it("still reads a regex", () => {
+    expect(labelRegex("nap(s)?")!.test("two naps")).toBe(true);
+  });
+
   it("flags patterns that aren't valid", () => {
-    expect(badPattern("(")).toBe(true);
+    expect(badPattern("a(b")).toBe(true);
     expect(badPattern("")).toBe(false);
-    expect(badPattern("a|b")).toBe(false);
+    expect(badPattern("a, b")).toBe(false);
+  });
+
+  it("adds a word once", () => {
+    expect(addWord("sleep, tired", "nap")).toBe("sleep, tired, nap");
+    expect(addWord("sleep|tired", "Tired")).toBe("sleep, tired");
+    expect(addWord("", "  jerk   off ")).toBe("jerk off");
   });
 
   it("highlights every match", () => {
-    expect(highlightMatches("Slept, then slept", "slept")).toBe(
-      "\ue000Slept\ue001, then \ue000slept\ue001",
+    expect(highlightMatches("Slept, then sleeping", "slept, sleep")).toBe(
+      "\ue000Slept\ue001, then \ue000sleeping\ue001",
     );
   });
 });

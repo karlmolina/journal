@@ -5,10 +5,15 @@ import { notDeleted, queueDelete } from "../functions/undoDelete";
 import { reportError } from "../functions/reportError";
 import {
   normalizePattern,
+  patternSource,
   type EntryLabel,
   type JournalLabel,
 } from "../functions/journalLabels";
-import { toEntry, type EntryRow, type Entry } from "../functions/journalEntries";
+import {
+  toEntry,
+  type EntryRow,
+  type Entry,
+} from "../functions/journalEntries";
 
 const CACHE_KEY = "journal_labels";
 const TABLE = "journal_labels";
@@ -176,9 +181,10 @@ export default function useJournalLabels(userId?: string) {
   // Every entry with a label, newest first, from the database (not only the
   // entries loaded on the page).
   const entriesWith = useCallback(
-    async (labelId: string): Promise<Entry[] | null> => {
+    async (label: JournalLabel): Promise<Entry[] | null> => {
       const { data, error } = await supabase.rpc("entries_with_label", {
-        label: labelId,
+        label: label.id,
+        regex: patternSource(label.pattern),
       });
       if (error) {
         fail("Couldn't find entries with that label.", error);

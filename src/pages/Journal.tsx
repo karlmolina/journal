@@ -30,8 +30,13 @@ import {
   LabelFilter,
   LabelManager,
   LabelPicker,
+  WordToLabel,
 } from "../components/JournalLabels";
-import { highlightMatches, labelsFor } from "../functions/journalLabels";
+import {
+  addWord,
+  highlightMatches,
+  labelsFor,
+} from "../functions/journalLabels";
 import type { SearchResult } from "../functions/journalEntries";
 
 const ENTRY_LIMIT = 10;
@@ -72,9 +77,10 @@ export default function Journal() {
   const observer = useRef<IntersectionObserver | null>(null);
   const latestRequest = useRef(0);
   // Scroll bookkeeping: the newest entry is at the bottom, so we jump there on
-  // first render / new entry, and keep position steady when older ones load above.
+  // first render / new entry, and keep position steady when older ones load
+  // above (the list's height and scroll from just before they went in).
   const scrollToBottom = useRef(true);
-  const prevScrollHeight = useRef<number | null>(null);
+  const keepPlace = useRef<{ height: number; top: number } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
@@ -102,12 +108,12 @@ export default function Journal() {
   } = useJournalLabels(userId);
   // The label being searched for, and every entry with it.
   const [labelFilter, setLabelFilter] = useState<string | null>(null);
-  const [labelResults, setLabelResults] = useState<SearchResult[] | null>(
-    null,
-  );
+  const [labelResults, setLabelResults] = useState<SearchResult[] | null>(null);
   // The entry whose labels are being picked, and the labels editor.
   const [pickerFor, setPickerFor] = useState<Entry | null>(null);
   const [managing, setManaging] = useState(false);
+  // A word held down in an entry, to add to a label.
+  const [pickedWord, setPickedWord] = useState<string | null>(null);
   const shownResults = labelFilter ? labelResults : results;
   // The entry box is a compact one-row pill until focused or non-empty.
   const [focused, setFocused] = useState(false);
@@ -144,17 +150,37 @@ export default function Journal() {
       if (requestId !== latestRequest.current) return;
 
       const newEntries = data.map(toEntry);
-      if (cursor)
-        prevScrollHeight.current = scrollRef.current?.scrollHeight ?? null;
+      const el = scrollRef.current;
+      if (cursor && el)
+        keepPlace.current = {
+          height: el.scrollHeight,
+          top: el.scrollTop,
+        };
       setEntries((prev) => {
-        const seen = new Set(prev.map((e) => e.id));
-        const updated = cursor
-          ? [...prev, ...newEntries.filter((e) => !seen.has(e.id))]
-          : newEntries;
+        let updated: Entry[];
+        if (cursor) {
+          const seen = new Set(prev.map((e) => e.id));
+          updated = [...prev, ...newEntries.filter((e) => !seen.has(e.id))];
+        } else {
+          // The newest page, fresh, then the older cached entries past it,
+          // so a refresh never shrinks the list you may be scrolling through.
+          const oldest = newEntries[newEntries.length - 1]?.createdAt;
+          const fresh = new Set(newEntries.map((e) => e.id));
+          updated =
+            newEntries.length < ENTRY_LIMIT || !oldest
+              ? newEntries
+              : [
+                  ...newEntries,
+                  ...prev.filter(
+                    (e) => !fresh.has(e.id) && e.createdAt < oldest,
+                  ),
+                ];
+        }
         writeCache(userId, updated);
         return updated;
       });
-      setHasMore(newEntries.length === ENTRY_LIMIT);
+      if (cursor || newEntries.length < ENTRY_LIMIT)
+        setHasMore(newEntries.length === ENTRY_LIMIT);
     },
     [userId],
   );
@@ -255,7 +281,7 @@ export default function Journal() {
       setLabelFilter(null);
       return;
     }
-    entriesWith(labelFilter).then((found) => {
+    entriesWith(label).then((found) => {
       if (cancelled || !found) return;
       setLabelResults(
         found.map((e) => ({
@@ -272,13 +298,17 @@ export default function Journal() {
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
+    const place = keepPlace.current;
+    keepPlace.current = null;
     if (scrollToBottom.current && entries.length + pending.length > 0) {
       scrollToBottom.current = false;
       el.scrollTop = el.scrollHeight;
-    } else if (prevScrollHeight.current !== null) {
-      el.scrollTop += el.scrollHeight - prevScrollHeight.current;
+    } else if (place) {
+      // Only set it when the browser didn't already keep the place itself:
+      // setting the scroll stops a fling mid-swipe, which feels like a jump.
+      const want = place.top + el.scrollHeight - place.height;
+      if (Math.abs(el.scrollTop - want) > 1) el.scrollTop = want;
     }
-    prevScrollHeight.current = null;
   }, [entries, pending]);
 
   // Grow the entry box with its content (up to its max-height). Browsers with
@@ -363,11 +393,16 @@ export default function Journal() {
     (node: HTMLDivElement | null) => {
       if (loading) return;
       if (observer.current) observer.current.disconnect();
-      observer.current = new IntersectionObserver((observed) => {
-        if (observed[0].isIntersecting && hasMore && entries.length > 0) {
-          loadEntries(entries[entries.length - 1].createdAt);
-        }
-      });
+      // Starts loading well before the top, so a swipe up doesn't run
+      // into the end of the list and wait there.
+      observer.current = new IntersectionObserver(
+        (observed) => {
+          if (observed[0].isIntersecting && hasMore && entries.length > 0) {
+            loadEntries(entries[entries.length - 1].createdAt);
+          }
+        },
+        { root: scrollRef.current, rootMargin: "1000px 0px 0px 0px" },
+      );
       if (node) observer.current.observe(node);
     },
     [loading, hasMore, entries, loadEntries],
@@ -422,12 +457,11 @@ export default function Journal() {
           onWheel={releasePin}
           className="h-full overflow-y-auto overscroll-contain scrollbar-none"
         >
-          {(loading === "older" || (loading && entries.length === 0)) &&
-            !shownResults && (
-              <div className="flex justify-center py-4 text-base-content/40">
-                <span className="loading loading-spinner loading-md"></span>
-              </div>
-            )}
+          {loading && entries.length === 0 && !shownResults && (
+            <div className="flex justify-center py-4 text-base-content/40">
+              <span className="loading loading-spinner loading-md"></span>
+            </div>
+          )}
 
           {labelFilter && !labelResults ? (
             <div className="flex justify-center py-4 text-base-content/40">
@@ -445,17 +479,20 @@ export default function Journal() {
                   }
                 />
               ) : (
-                [...shownResults].reverse().map((entry) => (
-                  <JournalEntry
-                    key={entry.id}
-                    text={entry.text}
-                    highlighted={entry.highlighted}
-                    createdAt={new Date(entry.createdAt)}
-                    labels={labelsFor(entry, labels, manual)}
-                    onLabel={selectLabel}
-                    onEditLabels={() => setPickerFor(entry)}
-                  />
-                ))
+                [...shownResults]
+                  .reverse()
+                  .map((entry) => (
+                    <JournalEntry
+                      key={entry.id}
+                      text={entry.text}
+                      highlighted={entry.highlighted}
+                      createdAt={new Date(entry.createdAt)}
+                      labels={labelsFor(entry, labels, manual)}
+                      onLabel={selectLabel}
+                      onEditLabels={() => setPickerFor(entry)}
+                      onPickWord={setPickedWord}
+                    />
+                  ))
               )}
             </div>
           ) : entries.length === 0 && unsaved.length === 0 && !loading ? (
@@ -474,6 +511,7 @@ export default function Journal() {
                   labels={labelsFor(entry, labels, manual)}
                   onLabel={selectLabel}
                   onEditLabels={() => setPickerFor(entry)}
+                  onPickWord={setPickedWord}
                 />
               ))}
               {[...unsaved].reverse().map((entry) => (
@@ -488,6 +526,12 @@ export default function Journal() {
             </div>
           )}
         </div>
+        {/* Over the list, not in it, so it doesn't push the entries down. */}
+        {loading === "older" && !shownResults && (
+          <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-center text-base-content/40">
+            <span className="loading loading-spinner loading-md"></span>
+          </div>
+        )}
         {showJumpDown && !shownResults && (
           <button
             type="button"
@@ -623,6 +667,21 @@ export default function Journal() {
           onToggle={(labelId, on) => setManual(pickerFor.id, labelId, on)}
           onManage={() => setManaging(true)}
           onClose={() => setPickerFor(null)}
+        />
+      )}
+      {pickedWord && (
+        <WordToLabel
+          key={pickedWord}
+          word={pickedWord}
+          labels={labels}
+          onAddTo={(label, word) =>
+            updateLabel(label, {
+              name: label.name,
+              pattern: addWord(label.pattern, word),
+            })
+          }
+          onNew={(name, word) => addLabel({ name, pattern: word })}
+          onClose={() => setPickedWord(null)}
         />
       )}
       {managing && (
