@@ -33,8 +33,9 @@ export default function Recommended({
       </p>
       <h2 className="text-lg font-bold leading-snug">Recommended today</h2>
       <p className="text-sm font-medium text-base-content/60 dark:text-base-content/80">
-        Muscles that have rested and aren't on your next plan day, exercises you
-        haven't done lately, and the ones you rate well.
+        What your last plan day left unfinished, then muscles that have rested
+        and aren't on your next plan day, exercises you haven't done lately, and
+        the ones you rate well.
       </p>
       <ul className="mt-2 flex flex-col gap-1.5">
         {shown.map((r) => {
@@ -80,7 +81,7 @@ export default function Recommended({
           );
         })}
       </ul>
-      {shown.length === count && (
+      {shown.length >= count && (
         <button
           type="button"
           className="btn btn-ghost btn-sm rounded-full font-bold self-center mt-1"

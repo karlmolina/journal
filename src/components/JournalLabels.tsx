@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import useDraft, { clearDraft } from "../hooks/useDraft";
 import type { LabelInput } from "../hooks/useJournalLabels";
 import {
+  addWord,
   badPattern,
   labelRegex,
   normalizePattern,
@@ -118,8 +119,8 @@ export function LabelPicker({
       </p>
       {labels.length === 0 ? (
         <p className="text-sm font-medium text-base-content/60 dark:text-base-content/75">
-          No labels yet. Make one, like Sleep for entries that say sleep,
-          slept or tired.
+          No labels yet. Make one, like Sleep for entries that say sleep, slept
+          or tired.
         </p>
       ) : (
         <ul className="flex flex-col">
@@ -155,6 +156,109 @@ export function LabelPicker({
       >
         {labels.length === 0 ? "+ Make a label" : "Edit labels"}
       </button>
+      <p className="text-xs font-medium text-base-content/55 dark:text-base-content/70">
+        Tip: hold a word in any entry to add it to a label.
+      </p>
+    </Sheet>
+  );
+}
+
+// A word held down in an entry: add it to one of your labels, or make a new
+// label with it. The word can be changed first, like "jerk" to "jerk off".
+export function WordToLabel({
+  word,
+  labels,
+  onAddTo,
+  onNew,
+  onClose,
+}: {
+  word: string;
+  labels: JournalLabel[];
+  onAddTo: (label: JournalLabel, word: string) => Promise<boolean>;
+  onNew: (name: string, word: string) => Promise<boolean>;
+  onClose: () => void;
+}) {
+  const [text, setText] = useState(word.toLowerCase());
+  const [name, setName] = useDraft("label-word", "name", "");
+  const [busy, setBusy] = useState(false);
+  const w = text.trim();
+  const has = (l: JournalLabel) =>
+    addWord(l.pattern, w) === addWord(l.pattern, "");
+  const run = async (save: () => Promise<boolean>) => {
+    setBusy(true);
+    const ok = await save();
+    setBusy(false);
+    if (ok) onClose();
+  };
+
+  return (
+    <Sheet title="Add to a label" onClose={onClose}>
+      <div className="flex flex-col gap-1">
+        <input
+          className={`${fieldClass} font-mono`}
+          aria-label="Word"
+          value={text}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <p className="text-xs font-medium text-base-content/55 dark:text-base-content/70">
+          Its other forms match too, like jerked and jerking for jerk.
+        </p>
+      </div>
+      {labels.length > 0 && (
+        <ul className="flex flex-col gap-1.5">
+          {labels.map((l) => (
+            <li key={l.id}>
+              <button
+                type="button"
+                disabled={busy || !w || has(l)}
+                onClick={() => run(() => onAddTo(l, w))}
+                className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left cursor-pointer bg-base-content/5 dark:bg-base-content/8 disabled:cursor-default disabled:opacity-60 transition active:scale-[0.99]"
+              >
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="font-semibold">#{l.name}</span>
+                  <span className="font-mono text-xs text-base-content/55 dark:text-base-content/70 truncate">
+                    {l.pattern || "Put on by hand only"}
+                  </span>
+                </span>
+                <span className="text-sm font-bold text-primary shrink-0">
+                  {has(l) ? "Has it" : "+ Add"}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className="flex gap-2 border-t border-base-content/10 pt-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!name.trim() || !w) return;
+          run(async () => {
+            const ok = await onNew(name, w);
+            if (ok) setName("");
+            return ok;
+          });
+        }}
+      >
+        <input
+          className={`${fieldClass} flex-1 min-w-0`}
+          aria-label="New label name"
+          placeholder="New label name"
+          maxLength={40}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <button
+          type="submit"
+          className="btn btn-primary rounded-full font-bold px-4"
+          disabled={busy || !name.trim() || !w}
+        >
+          Make label
+        </button>
+      </form>
     </Sheet>
   );
 }
@@ -210,7 +314,7 @@ function LabelForm({
       <input
         className={`${fieldClass} font-mono text-sm`}
         aria-label="Words that apply it"
-        placeholder="Words: sleep, slept, tired (or a regex)"
+        placeholder="Words: sleep, tired, jerk off"
         value={pattern}
         autoCapitalize="none"
         autoCorrect="off"
@@ -223,7 +327,7 @@ function LabelForm({
         {bad
           ? "Those words can't be read as a pattern. Check the brackets."
           : re
-            ? `Matches ${matches} of the ${sample.length} entries loaded here. Not case sensitive.`
+            ? `Matches ${matches} of the ${sample.length} entries loaded here. Each word matches its other forms too (jerk off: jerked off, jerking off). End one with * for any ending, like bed*.`
             : "No words: you put this label on entries yourself."}
       </p>
       <div className="flex justify-end gap-2">
@@ -277,8 +381,8 @@ export function LabelManager({
   return (
     <Sheet title="Labels" onClose={onClose}>
       <p className="text-sm font-medium text-base-content/60 dark:text-base-content/75">
-        A label goes on every entry with one of its words. You can also put
-        one on any entry yourself.
+        A label goes on every entry with one of its words. You can also put one
+        on any entry yourself.
       </p>
       {labels.length > 0 && (
         <ul className="flex flex-col divide-y divide-base-content/10">

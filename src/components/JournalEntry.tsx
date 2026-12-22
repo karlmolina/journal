@@ -1,3 +1,8 @@
+import {
+  useRef,
+  type MouseEvent as RMouseEvent,
+  type PointerEvent as RPointerEvent,
+} from "react";
 import formatDate from "../functions/formatDate";
 import type { ShownLabel } from "../functions/journalLabels";
 import { LabelTag } from "./JournalLabels";
@@ -24,6 +29,85 @@ function renderHighlighted(highlighted: string) {
     );
 }
 
+const WORD_CHAR = /[\p{L}\p{N}'’-]/u;
+
+// The word under a point on the screen, or null when it's not on one.
+function wordAt(x: number, y: number): string | null {
+  let node: Node | null = null;
+  let offset = 0;
+  const doc = document as Document & {
+    caretPositionFromPoint?: (
+      x: number,
+      y: number,
+    ) => { offsetNode: Node; offset: number } | null;
+  };
+  if (doc.caretPositionFromPoint) {
+    const at = doc.caretPositionFromPoint(x, y);
+    if (at) {
+      node = at.offsetNode;
+      offset = at.offset;
+    }
+  } else if (document.caretRangeFromPoint) {
+    const at = document.caretRangeFromPoint(x, y);
+    if (at) {
+      node = at.startContainer;
+      offset = at.startOffset;
+    }
+  }
+  if (!node || node.nodeType !== Node.TEXT_NODE) return null;
+  const text = node.textContent ?? "";
+  let start = offset;
+  let end = offset;
+  while (start > 0 && WORD_CHAR.test(text[start - 1])) start--;
+  while (end < text.length && WORD_CHAR.test(text[end])) end++;
+  const word = text.slice(start, end).replace(/^['’-]+|['’-]+$/g, "");
+  return word || null;
+}
+
+const HOLD_MS = 450;
+
+// Holding a finger on a word (or double-clicking it with a mouse) hands it
+// to `onWord`. Moving or scrolling lets go.
+function useHoldWord(onWord?: (word: string) => void) {
+  const hold = useRef<{ timer: number; x: number; y: number } | null>(null);
+  const cancel = () => {
+    if (hold.current) window.clearTimeout(hold.current.timer);
+    hold.current = null;
+  };
+  if (!onWord) return {};
+  const pick = (x: number, y: number) => {
+    const word = wordAt(x, y);
+    if (!word) return;
+    navigator.vibrate?.(10);
+    onWord(word);
+  };
+  return {
+    onPointerDown: (e: RPointerEvent) => {
+      if (e.pointerType === "mouse") return;
+      cancel();
+      const { clientX: x, clientY: y } = e;
+      hold.current = {
+        x,
+        y,
+        timer: window.setTimeout(() => {
+          hold.current = null;
+          pick(x, y);
+        }, HOLD_MS),
+      };
+    },
+    onPointerMove: (e: RPointerEvent) => {
+      const h = hold.current;
+      if (h && Math.hypot(e.clientX - h.x, e.clientY - h.y) > 10) cancel();
+    },
+    onPointerUp: cancel,
+    onPointerCancel: cancel,
+    onPointerLeave: cancel,
+    onDoubleClick: (e: RMouseEvent) => pick(e.clientX, e.clientY),
+    // The phone's own long-press menu would cover the sheet.
+    onContextMenu: (e: RMouseEvent) => e.preventDefault(),
+  };
+}
+
 interface JournalEntryProps {
   text: string;
   // Search result text with matches marked; shown instead of `text`.
@@ -38,6 +122,8 @@ interface JournalEntryProps {
   onLabel?: (labelId: string) => void;
   // Opens the labels picker for this entry.
   onEditLabels?: () => void;
+  // A word held down in the text, to add to a label.
+  onPickWord?: (word: string) => void;
 }
 
 export default function JournalEntry({
@@ -50,7 +136,9 @@ export default function JournalEntry({
   labels = [],
   onLabel,
   onEditLabels,
+  onPickWord,
 }: JournalEntryProps) {
+  const holdWord = useHoldWord(onPickWord);
   return (
     <div
       ref={refProp}
@@ -87,7 +175,10 @@ export default function JournalEntry({
           </button>
         )}
       </div>
-      <p className="mt-1 whitespace-pre-wrap font-serif text-lg leading-relaxed text-base-content/90 dark:text-[color-mix(in_oklab,var(--color-base-content),white_45%)]">
+      <p
+        {...holdWord}
+        className="mt-1 whitespace-pre-wrap font-serif text-lg leading-relaxed text-base-content/90 dark:text-[color-mix(in_oklab,var(--color-base-content),white_45%)]"
+      >
         {highlighted ? renderHighlighted(highlighted) : text}
       </p>
       {labels.length > 0 && (
