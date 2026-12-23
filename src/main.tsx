@@ -39,6 +39,8 @@ const Sleep = React.lazy(withChunkRetry(sleepPage));
 
 // Goals too.
 const goalsPage = () => import("./pages/Goals");
+const todosPage = () => import("./pages/Todos");
+const Todos = React.lazy(withChunkRetry(todosPage));
 const Goals = React.lazy(withChunkRetry(goalsPage));
 
 // So are meals, with their own tabs like workouts.
@@ -62,6 +64,7 @@ const prefetchPages = () =>
     ...Object.values(workoutPages),
     sleepPage,
     goalsPage,
+    todosPage,
     ...Object.values(mealPages),
   ].forEach((load) => load().catch(() => {}));
 if ("requestIdleCallback" in window)
@@ -119,6 +122,16 @@ ReactDOM.createRoot(document.getElementById("root")!, {
                   <MembersOnly>
                     <Suspense fallback={null}>
                       <Sleep />
+                    </Suspense>
+                  </MembersOnly>
+                }
+              />
+              <Route
+                path="/todos"
+                element={
+                  <MembersOnly>
+                    <Suspense fallback={null}>
+                      <Todos />
                     </Suspense>
                   </MembersOnly>
                 }

@@ -50,19 +50,19 @@ describe("labelsFor", () => {
 describe("patterns", () => {
   it("tidies the list into commas, old | lists too", () => {
     expect(normalizePattern("sleep, slept ,tired")).toBe("sleep, slept, tired");
-    expect(normalizePattern("jerked|frotted|jerk")).toBe(
-      "jerked, frotted, jerk",
+    expect(normalizePattern("walked|jogged|walk")).toBe(
+      "walked, jogged, walk",
     );
     expect(normalizePattern("\\bnap(s)?\\b")).toBe("\\bnap(s)?\\b");
   });
 
   it("matches every form of each word", () => {
-    const re = labelRegex("jerk off, jog, bake, cry")!;
+    const re = labelRegex("walk home, jog, bake, cry")!;
     for (const t of [
-      "jerk off",
-      "Jerked off",
-      "jerking  off",
-      "jerks off",
+      "walk home",
+      "Walked home",
+      "walking  home",
+      "walks home",
       "jogged",
       "jogging",
       "baked",
@@ -71,7 +71,7 @@ describe("patterns", () => {
       "cries",
     ])
       expect(re.test(t), t).toBe(true);
-    for (const t of ["jerky", "berserk", "jerk", "bakery shop"])
+    for (const t of ["walky", "sidewalk", "walk", "bakery shop"])
       expect(re.test(t), t).toBe(false);
   });
 
@@ -94,7 +94,7 @@ describe("patterns", () => {
   it("adds a word once", () => {
     expect(addWord("sleep, tired", "nap")).toBe("sleep, tired, nap");
     expect(addWord("sleep|tired", "Tired")).toBe("sleep, tired");
-    expect(addWord("", "  jerk   off ")).toBe("jerk off");
+    expect(addWord("", "  walk   home ")).toBe("walk home");
   });
 
   it("highlights every match", () => {

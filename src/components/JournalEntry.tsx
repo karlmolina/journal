@@ -66,23 +66,56 @@ function wordAt(x: number, y: number): string | null {
 
 const HOLD_MS = 450;
 
+// A double-click waits this long after its first click.
+const TAP_MS = 260;
+
 // Holding a finger on a word (or double-clicking it with a mouse) hands it
-// to `onWord`. Moving or scrolling lets go.
-function useHoldWord(onWord?: (word: string) => void) {
+// to `onWord`. Moving or scrolling lets go. A plain tap anywhere on the
+// entry calls `onTap`, unless it was the end of a hold or half of a
+// double-click, or it landed on a button.
+function useHoldWord(onWord?: (word: string) => void, onTap?: () => void) {
   const hold = useRef<{ timer: number; x: number; y: number } | null>(null);
+  const held = useRef(false);
+  const tap = useRef<number | null>(null);
   const cancel = () => {
     if (hold.current) window.clearTimeout(hold.current.timer);
     hold.current = null;
   };
-  if (!onWord) return {};
+  const tapProps = onTap
+    ? {
+        onClick: (e: RMouseEvent) => {
+          if (held.current) {
+            held.current = false;
+            return;
+          }
+          if ((e.target as HTMLElement).closest("button, a")) return;
+          // Selecting text isn't a tap.
+          if (String(window.getSelection() ?? "").trim()) return;
+          if (tap.current) window.clearTimeout(tap.current);
+          if (e.detail > 1) {
+            tap.current = null;
+            return;
+          }
+          tap.current = window.setTimeout(
+            () => {
+              tap.current = null;
+              onTap();
+            },
+            onWord ? TAP_MS : 0,
+          );
+        },
+      }
+    : {};
+  if (!onWord) return { tapProps, holdProps: {} };
   const pick = (x: number, y: number) => {
     const word = wordAt(x, y);
     if (!word) return;
     navigator.vibrate?.(10);
     onWord(word);
   };
-  return {
+  const holdProps = {
     onPointerDown: (e: RPointerEvent) => {
+      held.current = false;
       if (e.pointerType === "mouse") return;
       cancel();
       const { clientX: x, clientY: y } = e;
@@ -91,6 +124,7 @@ function useHoldWord(onWord?: (word: string) => void) {
         y,
         timer: window.setTimeout(() => {
           hold.current = null;
+          held.current = true;
           pick(x, y);
         }, HOLD_MS),
       };
@@ -102,10 +136,15 @@ function useHoldWord(onWord?: (word: string) => void) {
     onPointerUp: cancel,
     onPointerCancel: cancel,
     onPointerLeave: cancel,
-    onDoubleClick: (e: RMouseEvent) => pick(e.clientX, e.clientY),
+    onDoubleClick: (e: RMouseEvent) => {
+      if (tap.current) window.clearTimeout(tap.current);
+      tap.current = null;
+      pick(e.clientX, e.clientY);
+    },
     // The phone's own long-press menu would cover the sheet.
     onContextMenu: (e: RMouseEvent) => e.preventDefault(),
   };
+  return { tapProps, holdProps };
 }
 
 interface JournalEntryProps {
@@ -120,7 +159,7 @@ interface JournalEntryProps {
   // Its labels; tapping one finds every entry with it.
   labels?: ShownLabel[];
   onLabel?: (labelId: string) => void;
-  // Opens the labels picker for this entry.
+  // Opens the labels picker for this entry, on a tap anywhere on it.
   onEditLabels?: () => void;
   // A word held down in the text, to add to a label.
   onPickWord?: (word: string) => void;
@@ -138,11 +177,12 @@ export default function JournalEntry({
   onEditLabels,
   onPickWord,
 }: JournalEntryProps) {
-  const holdWord = useHoldWord(onPickWord);
+  const { tapProps, holdProps } = useHoldWord(onPickWord, onEditLabels);
   return (
     <div
       ref={refProp}
-      className={`border-b border-base-content/12 px-2 pt-3 pb-4 sm:px-1 ${
+      {...tapProps}
+      className={`${onEditLabels ? "cursor-pointer " : ""}border-b border-base-content/12 px-2 pt-3 pb-4 sm:px-1 ${
         // Unsaved entries were just written, so they animate in.
         status ? "animate-entry-in" : ""
       }`}
@@ -164,19 +204,9 @@ export default function JournalEntry({
             </button>
           </>
         )}
-        {onEditLabels && (
-          <button
-            type="button"
-            className="ml-auto px-1 cursor-pointer text-base-content/45 dark:text-base-content/55 hover:text-primary"
-            onClick={onEditLabels}
-            aria-label="Labels"
-          >
-            + Label
-          </button>
-        )}
       </div>
       <p
-        {...holdWord}
+        {...holdProps}
         className="mt-1 whitespace-pre-wrap font-serif text-lg leading-relaxed text-base-content/90 dark:text-[color-mix(in_oklab,var(--color-base-content),white_45%)]"
       >
         {highlighted ? renderHighlighted(highlighted) : text}

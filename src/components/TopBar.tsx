@@ -135,18 +135,12 @@ const SECTIONS = [
     ),
   },
   {
-    to: "/sleep",
-    label: "Sleep",
-    icon: <path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11Z" />,
-  },
-  {
-    to: "/goals",
-    label: "Goals",
+    to: "/todos",
+    label: "Todos",
     icon: (
       <>
-        <circle cx="12" cy="12" r="9" />
-        <circle cx="12" cy="12" r="5" />
-        <circle cx="12" cy="12" r="1" />
+        <rect x="3.5" y="3.5" width="17" height="17" rx="2" />
+        <path d="m8 12 3 3 5-6" />
       </>
     ),
   },
@@ -163,7 +157,46 @@ const SECTIONS = [
   },
 ];
 
-// Switches between the journal, workouts, sleep, goals and meals. Icons only on narrow
+// Pages kept in the profile menu so the tabs stay roomy.
+const MENU_PAGES = [
+  {
+    to: "/sleep",
+    label: "Sleep",
+    icon: <path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11Z" />,
+  },
+  {
+    to: "/goals",
+    label: "Goals",
+    icon: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <circle cx="12" cy="12" r="5" />
+        <circle cx="12" cy="12" r="1" />
+      </>
+    ),
+  },
+];
+
+function NavIcon({ children }: { children: React.ReactNode }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.25"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
+// Switches between the journal, workouts, to-dos and meals. Icons only on narrow
 // screens so the title and both menus still fit on one row.
 function SectionTabs() {
   return (
@@ -181,19 +214,7 @@ function SectionTabs() {
             }`
           }
         >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.25"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            {icon}
-          </svg>
+          <NavIcon>{icon}</NavIcon>
           <span className="hidden sm:inline">{label}</span>
         </NavLink>
       ))}
@@ -251,6 +272,22 @@ export default function TopBar({ userPhoto, onSignOut }: TopBarProps) {
             tabIndex={0}
             className="menu flex-nowrap dropdown-content bg-base-100 rounded-2xl mt-2 w-56 max-h-[80vh] overflow-y-auto p-1.5 shadow-lg border border-base-content/10 font-medium"
           >
+            {MENU_PAGES.map(({ to, label, icon }) => (
+              <li key={to}>
+                <NavLink
+                  to={to}
+                  className={({ isActive }) =>
+                    `gap-3 ${isActive ? "text-primary font-bold" : ""}`
+                  }
+                  onClick={() =>
+                    (document.activeElement as HTMLElement | null)?.blur()
+                  }
+                >
+                  <NavIcon>{icon}</NavIcon>
+                  {label}
+                </NavLink>
+              </li>
+            ))}
             {membership?.admin && (
               <li>
                 <Link to="/invites">Invites</Link>
