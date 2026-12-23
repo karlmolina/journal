@@ -65,6 +65,9 @@ export interface PlanChanges {
   sets?: Record<string, number>;
   // An exercise's reps, weight, rest and notes changed just this workout.
   edits?: Record<string, ExerciseEdit>;
+  // A blank workout started from a plan's week view: the plan whose
+  // exercises it offers to add.
+  week_plan?: string;
 }
 
 // What's changed about one exercise today. `weight_changed_at` is when its
@@ -366,20 +369,31 @@ export default function useWorkouts(userId?: string) {
     [updateActive],
   );
 
-  // Picks a finished workout back up where it left off. It comes back
-  // paused at the time it ended, so the break doesn't count once resumed.
+  // Picks a finished workout back up where it left off, with the stopwatch
+  // running on from the time it ended: the break counts as paused time.
   const reopen = useCallback(
     async (id: string) => {
       const { active, history } = state.current;
       const prev = history.find((w) => w.id === id);
       if (active || !prev?.ended_at) return;
-      const next = { ...prev, ended_at: null, paused_at: prev.ended_at };
+      const next = {
+        ...prev,
+        ended_at: null,
+        paused_at: null,
+        paused_seconds:
+          prev.paused_seconds +
+          pauseLength({ ...prev, paused_at: prev.ended_at }, Date.now()),
+      };
       setActive(next);
       setHistory(history.filter((w) => w.id !== id));
       setError(null);
       const { error } = await supabase
         .from("workouts")
-        .update({ ended_at: null, paused_at: next.paused_at })
+        .update({
+          ended_at: null,
+          paused_at: null,
+          paused_seconds: next.paused_seconds,
+        })
         .eq("id", id);
       if (error) {
         setActive(null);
@@ -412,6 +426,30 @@ export default function useWorkouts(userId?: string) {
         setHistory(put(prev));
         fail("Couldn't change the workout time.", error);
       }
+    },
+    [fail],
+  );
+
+  // Writes or changes the notes on a finished workout.
+  const setPastNotes = useCallback(
+    async (id: string, text: string): Promise<boolean> => {
+      const prev = state.current.history.find((w) => w.id === id);
+      if (!prev) return false;
+      const notes = text.trim() || null;
+      const put = (w: Workout) => (h: Workout[]) =>
+        h.map((x) => (x.id === id ? w : x));
+      setHistory(put({ ...prev, notes }));
+      setError(null);
+      const { error } = await supabase
+        .from("workouts")
+        .update({ notes })
+        .eq("id", id);
+      if (error) {
+        setHistory(put(prev));
+        fail("Couldn't save the workout notes.", error);
+        return false;
+      }
+      return true;
     },
     [fail],
   );
@@ -731,6 +769,7 @@ export default function useWorkouts(userId?: string) {
     resume,
     setElapsed,
     setPastElapsed,
+    setPastNotes,
     logActivity,
     updateActivity,
     finish,

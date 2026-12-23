@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import ActiveWorkout, {
   type PlannedWorkout,
 } from "../../components/workouts/ActiveWorkout";
+import { forToday, planWeek, weekDone } from "../../functions/planWeek";
 import WorkoutHistoryCard from "../../components/workouts/WorkoutHistoryCard";
 import Chip from "../../components/Chip";
 import SupersetGroup from "../../components/workouts/SupersetGroup";
@@ -249,6 +250,7 @@ export default function Session() {
     resume,
     setElapsed,
     setPastElapsed,
+    setPastNotes,
     logActivity,
     updateActivity,
     finish,
@@ -360,6 +362,19 @@ export default function Session() {
       };
     return undefined;
   }, [active, plans, byLowerName]);
+
+  // A blank workout from a plan's week view offers the plan's exercises
+  // with sets left this week that aren't in today's list yet.
+  const fromPlan = useMemo(() => {
+    const plan = plans.find((p) => p.id === active?.plan_changes?.week_plan);
+    if (!active || !plan) return undefined;
+    const today = new Set(
+      (active.plan_changes?.added ?? []).map((e) => nameKey(e.name)),
+    );
+    return planWeek(plan, [active, ...history])
+      .filter((w) => !weekDone(w) && !today.has(nameKey(w.exercise.name)))
+      .map(forToday);
+  }, [active, plans, history]);
 
   // An exercise added during the workout: to this workout only, or to its
   // plan day too, so later workouts of that day have it. Today it goes
@@ -704,6 +719,7 @@ export default function Session() {
             onSupersetsChange={setSupersets}
             onPlanChange={setPlanChanges}
             onAddExercise={handleAddExercise}
+            fromPlan={fromPlan}
             onRemoveFromPlan={activeDay ? handleRemoveFromPlan : undefined}
             onDislike={activeDay ? handleDislike : undefined}
             ratings={{ ratingOf, rate }}
@@ -840,6 +856,7 @@ export default function Session() {
                       : undefined
                   }
                   onElapsedChange={(seconds) => setPastElapsed(w.id, seconds)}
+                  onNotesChange={(notes) => setPastNotes(w.id, notes)}
                   onDelete={() => removeWorkout(w.id)}
                 />
               ),

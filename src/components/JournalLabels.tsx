@@ -164,7 +164,7 @@ export function LabelPicker({
 }
 
 // A word held down in an entry: add it to one of your labels, or make a new
-// label with it. The word can be changed first, like "jerk" to "jerk off".
+// label with it. The word can be changed first, like "walk" to "walk home".
 export function WordToLabel({
   word,
   labels,
@@ -204,7 +204,7 @@ export function WordToLabel({
           onChange={(e) => setText(e.target.value)}
         />
         <p className="text-xs font-medium text-base-content/55 dark:text-base-content/70">
-          Its other forms match too, like jerked and jerking for jerk.
+          Its other forms match too, like walked and walking for walk.
         </p>
       </div>
       {labels.length > 0 && (
@@ -314,7 +314,7 @@ function LabelForm({
       <input
         className={`${fieldClass} font-mono text-sm`}
         aria-label="Words that apply it"
-        placeholder="Words: sleep, tired, jerk off"
+        placeholder="Words: sleep, tired, work out"
         value={pattern}
         autoCapitalize="none"
         autoCorrect="off"
@@ -327,7 +327,7 @@ function LabelForm({
         {bad
           ? "Those words can't be read as a pattern. Check the brackets."
           : re
-            ? `Matches ${matches} of the ${sample.length} entries loaded here. Each word matches its other forms too (jerk off: jerked off, jerking off). End one with * for any ending, like bed*.`
+            ? `Matches ${matches} of the ${sample.length} entries loaded here. Each word matches its other forms too (work out: worked out, working out). End one with * for any ending, like bed*.`
             : "No words: you put this label on entries yourself."}
       </p>
       <div className="flex justify-end gap-2">

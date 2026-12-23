@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import ErrorBanner from "../../components/ErrorBanner";
 import { PlanForm, ReviseForm } from "../../components/workouts/PlanForms";
 import PlanView from "../../components/workouts/PlanView";
+import PlanWeek from "../../components/workouts/PlanWeek";
 import PlanEditor from "../../components/workouts/PlanEditor";
 import PlanBuilder, { MAX_DAYS } from "../../components/workouts/PlanBuilder";
 import PlanNotes from "../../components/workouts/PlanNotes";
@@ -69,6 +70,12 @@ export default function Plan() {
     "plan-tab",
     "selected",
     null,
+  );
+  // How each plan is shown: its days in order, or one set for the week.
+  const [views, setViews] = useDraft<Record<string, "days" | "week">>(
+    "plan-tab",
+    "views",
+    {},
   );
   const [planning, setPlanning] = useState(false);
   // The plan open in the editor.
@@ -522,92 +529,136 @@ export default function Plan() {
       )}
 
       {selected && !showForm && !editing && !building && (
-        <>
-          <PlanView
-            onEdit={() => setEditingId(selected.id)}
-            onAddNote={(day, text) => handleAddNote(selected, text, day)}
-            onRemoveNote={(index) => handleRemoveNote(selected, index)}
+        <div className="flex gap-1.5" role="group" aria-label="Show the plan">
+          {(
+            [
+              ["days", "Day by day"],
+              ["week", "Pick each day"],
+            ] as const
+          ).map(([view, label]) => (
+            <Chip
+              key={view}
+              selected={(views[selected.id] ?? "days") === view}
+              onClick={() => setViews((v) => ({ ...v, [selected.id]: view }))}
+            >
+              {label}
+            </Chip>
+          ))}
+        </div>
+      )}
+
+      {selected &&
+        !showForm &&
+        !editing &&
+        !building &&
+        views[selected.id] === "week" && (
+          <PlanWeek
             plan={selected}
-            next={nextSessionIndex(selected, plans, history)}
-            inProgress={active !== null}
             workouts={active ? [active, ...history] : history}
-            suggestions={suggestions}
-            onLog={(exercise) => navigate("/workouts", { state: { exercise } })}
-            onAddExercise={(session, exercise) =>
-              handleAddExercise(selected, session, exercise)
-            }
-            onMove={(session, index, direction) =>
-              handleMove(selected, session, index, direction)
-            }
-            onDislike={(session, index, disliked) =>
-              saveSession(
-                selected,
-                session,
-                selected.plan.sessions[session].exercises.map((e, j) =>
-                  j === index ? { ...e, disliked } : e,
-                ),
-                "Couldn't save that.",
-              )
-            }
-            onSetRounds={(session, indexes, rounds) =>
-              saveSession(
-                selected,
-                session,
-                withSetCount(
-                  selected.plan.sessions[session].exercises,
-                  indexes,
-                  rounds,
-                ),
-                "Couldn't change the rounds.",
-              )
-            }
-            onStart={async (session) => {
-              await start({ plan_id: selected.id, plan_session: session });
+            inProgress={active !== null}
+            onStart={async (exercises) => {
+              await start(undefined, {
+                added: exercises,
+                week_plan: selected.id,
+              });
               navigate("/workouts");
             }}
           />
-          <PlanNotes
-            key={`notes:${selected.id}`}
-            planId={selected.id}
-            notes={selected.plan.notes ?? []}
-            onAdd={(text) => handleAddNote(selected, text)}
-            onRemove={(index) => handleRemoveNote(selected, index)}
-          />
-          <ReviseForm
-            key={selected.id}
-            hasNotes={
-              (selected.plan.notes ?? []).length > 0 ||
-              selected.plan.sessions.some((s) =>
-                s.exercises.some((e) => e.disliked),
-              )
-            }
-            saving={saving}
-            buildPrompt={(instruction) =>
-              prompt(requestFor(selected), selected, instruction)
-            }
-            onImport={async (plan, instruction) => {
-              const id = await importPlan(plan, requestFor(selected), {
-                from: selected,
-                instruction,
-              });
-              if (id) setSelectedId(id);
-              return !!id;
-            }}
-          />
-          {isCurrent && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm rounded-full font-semibold text-base-content/55 dark:text-base-content/75 self-center"
-              onClick={() => {
-                setRetired(selected, true);
-                setSelectedId(null);
+        )}
+
+      {selected &&
+        !showForm &&
+        !editing &&
+        !building &&
+        views[selected.id] !== "week" && (
+          <>
+            <PlanView
+              onEdit={() => setEditingId(selected.id)}
+              onAddNote={(day, text) => handleAddNote(selected, text, day)}
+              onRemoveNote={(index) => handleRemoveNote(selected, index)}
+              plan={selected}
+              next={nextSessionIndex(selected, plans, history)}
+              inProgress={active !== null}
+              workouts={active ? [active, ...history] : history}
+              suggestions={suggestions}
+              onLog={(exercise) =>
+                navigate("/workouts", { state: { exercise } })
+              }
+              onAddExercise={(session, exercise) =>
+                handleAddExercise(selected, session, exercise)
+              }
+              onMove={(session, index, direction) =>
+                handleMove(selected, session, index, direction)
+              }
+              onDislike={(session, index, disliked) =>
+                saveSession(
+                  selected,
+                  session,
+                  selected.plan.sessions[session].exercises.map((e, j) =>
+                    j === index ? { ...e, disliked } : e,
+                  ),
+                  "Couldn't save that.",
+                )
+              }
+              onSetRounds={(session, indexes, rounds) =>
+                saveSession(
+                  selected,
+                  session,
+                  withSetCount(
+                    selected.plan.sessions[session].exercises,
+                    indexes,
+                    rounds,
+                  ),
+                  "Couldn't change the rounds.",
+                )
+              }
+              onStart={async (session) => {
+                await start({ plan_id: selected.id, plan_session: session });
+                navigate("/workouts");
               }}
-            >
-              Stop using this plan
-            </button>
-          )}
-        </>
-      )}
+            />
+            <PlanNotes
+              key={`notes:${selected.id}`}
+              planId={selected.id}
+              notes={selected.plan.notes ?? []}
+              onAdd={(text) => handleAddNote(selected, text)}
+              onRemove={(index) => handleRemoveNote(selected, index)}
+            />
+            <ReviseForm
+              key={selected.id}
+              hasNotes={
+                (selected.plan.notes ?? []).length > 0 ||
+                selected.plan.sessions.some((s) =>
+                  s.exercises.some((e) => e.disliked),
+                )
+              }
+              saving={saving}
+              buildPrompt={(instruction) =>
+                prompt(requestFor(selected), selected, instruction)
+              }
+              onImport={async (plan, instruction) => {
+                const id = await importPlan(plan, requestFor(selected), {
+                  from: selected,
+                  instruction,
+                });
+                if (id) setSelectedId(id);
+                return !!id;
+              }}
+            />
+            {isCurrent && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm rounded-full font-semibold text-base-content/55 dark:text-base-content/75 self-center"
+                onClick={() => {
+                  setRetired(selected, true);
+                  setSelectedId(null);
+                }}
+              >
+                Stop using this plan
+              </button>
+            )}
+          </>
+        )}
 
       {older.length > 0 && !showForm && !editing && !building && (
         <>

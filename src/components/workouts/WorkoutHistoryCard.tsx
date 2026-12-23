@@ -9,6 +9,8 @@ import {
 import useDragAdjust from "../../hooks/useDragAdjust";
 import { unitFieldClass, unitInputClass } from "./SetForm";
 import SetList from "./SetList";
+import useDraft from "../../hooks/useDraft";
+import { fieldClass } from "../styles";
 import {
   bodyPartLabel,
   bodyPartScores,
@@ -127,9 +129,101 @@ interface WorkoutHistoryCardProps {
   onContinue?: () => void;
   // Sets how long the workout took, in seconds.
   onElapsedChange?: (seconds: number) => void;
+  // Saves new notes for the workout; resolves false when it didn't save.
+  onNotesChange?: (notes: string) => Promise<boolean>;
   // Opens the form for a logged activity like yoga.
   onEdit?: () => void;
   onDelete: () => void;
+}
+
+// Notes on a finished workout: shown, with a button to write or change them.
+function WorkoutNotes({
+  workoutId,
+  notes,
+  onSave,
+}: {
+  workoutId: string;
+  notes: string | null;
+  onSave?: (notes: string) => Promise<boolean>;
+}) {
+  const [text, setText] = useDraft(
+    `workout-notes:${workoutId}`,
+    "text",
+    notes ?? "",
+  );
+  const [editing, setEditing] = useState(text !== (notes ?? ""));
+  const [busy, setBusy] = useState(false);
+  const shown =
+    "whitespace-pre-wrap text-sm font-medium text-base-content/90 dark:text-[color-mix(in_oklab,var(--color-base-content),white_45%)]";
+
+  if (!onSave) return notes ? <p className={shown}>{notes}</p> : null;
+
+  if (!editing)
+    return notes ? (
+      <div className="flex items-start gap-2">
+        <p className={`flex-1 min-w-0 ${shown}`}>{notes}</p>
+        <button
+          type="button"
+          className="btn btn-xs btn-ghost rounded-full font-bold -mt-0.5"
+          onClick={() => setEditing(true)}
+        >
+          Edit notes
+        </button>
+      </div>
+    ) : (
+      <button
+        type="button"
+        className="btn btn-sm btn-ghost rounded-full font-bold self-start -ml-2"
+        onClick={() => setEditing(true)}
+      >
+        + Add notes
+      </button>
+    );
+
+  const cancel = () => {
+    setText(notes ?? "");
+    setEditing(false);
+  };
+  return (
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        const ok = await onSave(text);
+        setBusy(false);
+        if (ok) {
+          setText(text.trim());
+          setEditing(false);
+        }
+      }}
+    >
+      <textarea
+        className={`${fieldClass} text-sm min-h-20 resize-y`}
+        aria-label="Workout notes"
+        placeholder="How did it go?"
+        value={text}
+        autoFocus
+        onChange={(e) => setText(e.target.value)}
+      />
+      <div className="flex justify-end gap-2">
+        <button
+          type="button"
+          className="btn btn-sm btn-ghost rounded-full font-bold"
+          onClick={cancel}
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          className="btn btn-sm btn-primary rounded-full font-bold"
+          disabled={busy || text.trim() === (notes ?? "")}
+        >
+          Save notes
+        </button>
+      </div>
+    </form>
+  );
 }
 
 // How long the workout took, typed or dragged on a wheel a minute at a
@@ -200,6 +294,7 @@ export default function WorkoutHistoryCard({
   onRemoveSets,
   onContinue,
   onElapsedChange,
+  onNotesChange,
   onEdit,
   onDelete,
 }: WorkoutHistoryCardProps) {
@@ -308,11 +403,11 @@ export default function WorkoutHistoryCard({
 
       {open && (
         <div className="px-4 pb-3 sm:px-5 flex flex-col gap-3 animate-expand-in">
-          {workout.notes && (
-            <p className="whitespace-pre-wrap text-sm font-medium text-base-content/90 dark:text-[color-mix(in_oklab,var(--color-base-content),white_45%)]">
-              {workout.notes}
-            </p>
-          )}
+          <WorkoutNotes
+            workoutId={workout.id}
+            notes={workout.notes}
+            onSave={onNotesChange}
+          />
           {onElapsedChange && !activity && (
             <WorkoutTimeField
               key={workout.ended_at}

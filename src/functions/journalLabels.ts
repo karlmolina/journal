@@ -1,6 +1,6 @@
 // Labels on journal entries: each one matches entries by its words (a comma
-// list like "sleep, tired, jerk off", each also matching its other forms
-// like sleeping or jerked off) and can also be put on an entry by hand.
+// list like "sleep, tired, work out", each also matching its other forms
+// like sleeping or worked out) and can also be put on an entry by hand.
 export interface JournalLabel {
   id: string;
   name: string;
@@ -44,8 +44,8 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const VOWEL = /[aeiou]/;
 
-// A word and its other forms, as regex alternatives: jerk, jerks, jerked,
-// jerking, jerker; bake, baked, baking; jog, jogged, jogging; cry, cried,
+// A word and its other forms, as regex alternatives: walk, walks, walked,
+// walking, walker; bake, baked, baking; jog, jogged, jogging; cry, cried,
 // cries. Loose on purpose: extra forms that aren't words never match.
 export function wordForms(word: string): string[] {
   const w = word.toLowerCase();

@@ -1,4 +1,4 @@
--- Label words are a comma list now ("sleep, tired, jerk off"), and the app
+-- Label words are a comma list now ("sleep, tired, work out"), and the app
 -- turns them into a regex that also matches each word's other forms. Old
 -- "a|b|c" lists of plain words become "a, b, c"; real regexes stay as they are.
 update public.journal_labels

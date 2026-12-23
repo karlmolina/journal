@@ -126,6 +126,9 @@ interface ActiveWorkoutProps {
     toPlan: boolean,
     after?: number,
   ) => Promise<boolean>;
+  // A plan's exercises with sets left this week, for a blank workout started
+  // from the plan's week view; tapping one adds it.
+  fromPlan?: PlannedExercise[];
   // Takes a plan exercise (by its plan index) out of its plan day for good;
   // with sets done today, today keeps it.
   onRemoveFromPlan?: (index: number, keepToday: boolean) => void;
@@ -167,6 +170,7 @@ export default function ActiveWorkout({
   onSupersetsChange,
   onPlanChange,
   onAddExercise,
+  fromPlan,
   onRemoveFromPlan,
   onDislike,
   ratings,
@@ -1040,35 +1044,56 @@ export default function ActiveWorkout({
   );
   // One more exercise for this workout, or (in a plan) its plan day too.
   const planDay = planned && !planned.free ? planned.session.day : undefined;
+  const addOne = async (exercise: PlannedExercise) => {
+    const last = addRun === -1 ? undefined : runs[addRun].indices.at(-1)!;
+    const ok = await onAddExercise(
+      exercise,
+      !!planDay && addToPlan,
+      last === undefined ? undefined : exercises[last].index,
+    );
+    // Added above the exercise you're on: you stay on it.
+    if (ok && last !== undefined && selectedIndex !== null)
+      if (selectedIndex > last) setPicked(selectedIndex + 1);
+    return ok;
+  };
   const addForm = (
     <AddPlanExercise
       submitLabel={addToPlan && planDay ? `Add to ${planDay}` : "Add"}
       draft={`${draft}:add`}
       above={
-        planDay && (
-          <div className="flex flex-wrap gap-1.5" role="group">
-            <Chip selected={!addToPlan} onClick={() => setAddToPlan(false)}>
-              Just today
-            </Chip>
-            <Chip selected={addToPlan} onClick={() => setAddToPlan(true)}>
-              Every {planDay}
-            </Chip>
+        !planDay && fromPlan?.length ? (
+          <div className="flex flex-col gap-1.5">
+            <p className="text-sm font-bold text-base-content/70 dark:text-base-content/80">
+              From your plan, still to do this week
+            </p>
+            <div className="flex flex-wrap gap-1.5" role="group">
+              {fromPlan.map((e) => (
+                <button
+                  key={e.name}
+                  type="button"
+                  className="rounded-full bg-base-content/8 px-3 py-1.5 text-sm font-bold cursor-pointer active:scale-95 transition"
+                  onClick={() => addOne(e)}
+                >
+                  + {e.name}
+                </button>
+              ))}
+            </div>
           </div>
+        ) : (
+          planDay && (
+            <div className="flex flex-wrap gap-1.5" role="group">
+              <Chip selected={!addToPlan} onClick={() => setAddToPlan(false)}>
+                Just today
+              </Chip>
+              <Chip selected={addToPlan} onClick={() => setAddToPlan(true)}>
+                Every {planDay}
+              </Chip>
+            </div>
+          )
         )
       }
       suggestions={suggestions}
-      onAdd={async (exercise) => {
-        const last = addRun === -1 ? undefined : runs[addRun].indices.at(-1)!;
-        const ok = await onAddExercise(
-          exercise,
-          !!planDay && addToPlan,
-          last === undefined ? undefined : exercises[last].index,
-        );
-        // Added above the exercise you're on: you stay on it.
-        if (ok && last !== undefined && selectedIndex !== null)
-          if (selectedIndex > last) setPicked(selectedIndex + 1);
-        return ok;
-      }}
+      onAdd={addOne}
       onCancel={() => {
         setAdding(false);
         setAddAfter(null);
