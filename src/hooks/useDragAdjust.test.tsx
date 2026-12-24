@@ -110,4 +110,25 @@ describe("drag to adjust", () => {
       vi.useRealTimers();
     }
   });
+
+  it("takes off a leftover scroll class when a timer was lost", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    try {
+      render(<Field />);
+      const html = document.documentElement;
+      fireEvent.scroll(window);
+      vi.advanceTimersByTime(2000);
+      // The phone paused the app and the timer that takes it off never ran.
+      const leftOver = () => html.classList.add("just-scrolled");
+      leftOver();
+      pointer(screen.getByTestId("box"), "pointerdown", 100);
+      expect(html.classList.contains("just-scrolled")).toBe(false);
+
+      leftOver();
+      fireEvent(document, new Event("visibilitychange"));
+      expect(html.classList.contains("just-scrolled")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

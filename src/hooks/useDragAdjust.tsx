@@ -1,6 +1,7 @@
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import WheelPicker, { DETAIL_ROW_PX, ROW_PX } from "../components/WheelPicker";
+import { reportError } from "../functions/reportError";
 
 // Movement below this is still a tap.
 const DEAD_ZONE_PX = 8;
@@ -40,12 +41,34 @@ const formatNumber = (n: number) => String(Math.round(n * 100) / 100);
 // grab it until the page has been still this long, in ms.
 export const SCROLL_QUIET_MS = 500;
 let lastScroll = -Infinity;
+// Recent scroll times and what scrolled, to tell a page that never stops
+// scrolling (which would keep every field from grabbing) from a real swipe.
+const recentScrolls: number[] = [];
+let scrolledWhat = "";
+function noteScroll(target: EventTarget | null) {
+  const now = performance.now();
+  recentScrolls.push(now);
+  while (recentScrolls.length && recentScrolls[0] < now - 4000)
+    recentScrolls.shift();
+  scrolledWhat =
+    target instanceof Element
+      ? `${target.tagName}.${String(target.className).slice(0, 80)}`
+      : "page";
+}
+// Scrolled within each of the last 4 seconds.
+const keepsScrolling = () => {
+  const now = performance.now();
+  return [1, 2, 3, 4].every((s) =>
+    recentScrolls.some((t) => t >= now - s * 1000 && t < now - (s - 1) * 1000),
+  );
+};
 let quietTimer = 0;
 if (typeof window !== "undefined")
   window.addEventListener(
     "scroll",
-    () => {
+    (e) => {
       lastScroll = performance.now();
+      noteScroll(e.target);
       // Lets the touch that lands on a field scroll the page instead.
       document.documentElement.classList.add("just-scrolled");
       clearTimeout(quietTimer);
@@ -57,6 +80,44 @@ if (typeof window !== "undefined")
     { capture: true, passive: true },
   );
 const justScrolled = () => performance.now() - lastScroll < SCROLL_QUIET_MS;
+// The class is only taken off by a timer, and a timer can be lost (the phone
+// app paused in the background), leaving every field scrolling the page
+// instead of turning its wheel until a reload. Any touch, and coming back to
+// the app, takes off a class that has outstayed the quiet time.
+// Whether the last touch found the class left over.
+let staleAtDown = false;
+const clearStaleScroll = () => {
+  const html = document.documentElement;
+  staleAtDown = html.classList.contains("just-scrolled") && !justScrolled();
+  if (staleAtDown) html.classList.remove("just-scrolled");
+};
+if (typeof window !== "undefined") {
+  window.addEventListener("pointerdown", clearStaleScroll, {
+    capture: true,
+    passive: true,
+  });
+  document.addEventListener("visibilitychange", clearStaleScroll);
+  window.addEventListener("pageshow", clearStaleScroll);
+}
+
+// When a finger on a field doesn't turn the wheel, what the page was doing,
+// so the next time it happens on the phone it shows up in client_errors.
+function reportMissedDrag(why: string) {
+  reportError(
+    new Error(why),
+    "Drag adjust missed",
+    JSON.stringify({
+      sinceScroll: Math.round(performance.now() - lastScroll),
+      staleClassAtDown: staleAtDown,
+      justScrolledClass:
+        document.documentElement.classList.contains("just-scrolled"),
+      scrollY: Math.round(scrollY),
+      scrolledWhat,
+      scrollsIn4s: recentScrolls.length,
+      hidden: document.hidden,
+    }),
+  );
+}
 
 const reducedMotion = () =>
   matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -210,7 +271,10 @@ export default function useDragAdjust({
       return;
     }
     // Still scrolling: the page keeps the finger.
-    if (justScrolled()) return;
+    if (justScrolled()) {
+      if (keepsScrolling()) reportMissedDrag("page keeps scrolling");
+      return;
+    }
     const parsed = parse(value);
     drag.current = {
       id: e.pointerId,
@@ -252,7 +316,12 @@ export default function useDragAdjust({
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
     drag.current = null;
-    if (!d.moved) return;
+    if (!d.moved) {
+      // The browser took the finger to scroll the page, though the field
+      // asks it not to.
+      if (e.type === "pointercancel") reportMissedDrag("pointercancel");
+      return;
+    }
     releasedAt.current = performance.now();
     move(d, e.clientY, e.timeStamp);
     // The wheel's speed over the last tenth of a second, so a fast flick
