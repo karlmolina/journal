@@ -1,5 +1,6 @@
 import { useState } from "react";
-import useDraft from "../../hooks/useDraft";
+import { createPortal } from "react-dom";
+import useDraft, { clearDraft } from "../../hooks/useDraft";
 import { Link } from "react-router-dom";
 import type { SetInput, WorkoutSet } from "../../hooks/useWorkouts";
 import {
@@ -67,6 +68,64 @@ interface SetListProps {
   // The edit form also fixes the rest before the set, in finished workouts
   // (a running one does that from the exercise's Options).
   editRest?: boolean;
+}
+
+// The edit form for a finished set, over the page. Portaled to the body so a
+// card's animation transform can't trap the fixed overlay inside the card.
+function SetEditModal({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 dark:bg-black/70 animate-fade-in p-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]"
+      onClick={onClose}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Edit ${title}`}
+        className="w-full max-w-md max-h-[88svh] overflow-y-auto overscroll-contain rounded-3xl bg-base-100 dark:bg-base-200 p-4 flex flex-col gap-3 shadow-xl ring-1 ring-base-content/10 animate-pop-in"
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.key === "Escape" && onClose()}
+      >
+        <header className="flex items-start gap-3">
+          <p className="min-w-0 flex-1 text-lg font-extrabold tracking-tight leading-tight break-words first-letter:uppercase">
+            {title}
+          </p>
+          <button
+            type="button"
+            className="btn btn-sm btn-circle bg-base-content/8 border-0 shadow-none -mr-1"
+            onClick={onClose}
+            aria-label="Close"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </header>
+        {children}
+      </section>
+    </div>,
+    document.body,
+  );
 }
 
 // What a set did, in the dense row: the load, then its time when it has one.
@@ -152,6 +211,11 @@ export default function SetList({
             .filter((l) => stem(l) !== stem(label));
           return { label, detail };
         });
+        const editingIndex = sets.findIndex((s) => s.id === editingId);
+        const editingSet = editingIndex >= 0 ? sets[editingIndex] : null;
+        const editingLabel = editingSet
+          ? labels[editingIndex].replace(/^Set/, "set")
+          : "";
         return (
           <div key={name}>
             {dense ? (
@@ -205,151 +269,110 @@ export default function SetList({
               </ul>
             )}
             <ol className={`flex flex-col ${dense ? "mt-0.5" : "mt-1"}`}>
-              {sets.map((set, i) =>
-                editingId === set.id && onUpdate ? (
-                  <li key={set.id} className="py-2">
-                    <SetForm
-                      suggestions={suggestions}
-                      initial={set}
-                      draft={`set:${set.id}`}
-                      rest={editRest}
-                      isUnilateral={isUnilateral}
-                      hold={
-                        isHold
-                          ? isHold(set.exercise_name)
-                          : set.duration_seconds != null && set.reps == null
-                      }
-                      onSplit={
-                        onSplit &&
-                        (() => {
-                          onSplit(set);
-                          setEditingId(null);
-                        })
-                      }
-                      onDelete={
-                        onRemove &&
-                        (() => {
-                          onRemove([set]);
-                          setEditingId(null);
-                        })
-                      }
-                      onDeleteExercise={
-                        onRemove && sets.length > 1
-                          ? {
-                              label: `Delete ${name} (all ${sets.length} sets)`,
-                              run: () => {
-                                onRemove(sets);
-                                setEditingId(null);
-                              },
-                            }
-                          : undefined
-                      }
-                      submitLabel="Save"
-                      onCancel={() => setEditingId(null)}
-                      onAdd={(changes) => {
-                        onUpdate(set, changes);
-                        setEditingId(null);
-                      }}
-                    />
-                  </li>
-                ) : (
-                  <li
-                    key={set.id}
-                    onAnimationEnd={() => {
-                      if (!fresh.has(set.id)) return;
-                      const rest = new Set(fresh);
-                      rest.delete(set.id);
-                      setFresh(rest);
-                    }}
-                    className={`${fresh.has(set.id) ? "animate-expand-in " : ""}flex items-center font-medium text-base-content/80 dark:text-[color-mix(in_oklab,var(--color-base-content),white_30%)] ${dense ? "gap-2 min-h-6 text-sm" : "gap-3 min-h-8"}`}
+              {sets.map((set, i) => (
+                <li
+                  key={set.id}
+                  onAnimationEnd={() => {
+                    if (!fresh.has(set.id)) return;
+                    const rest = new Set(fresh);
+                    rest.delete(set.id);
+                    setFresh(rest);
+                  }}
+                  className={`${fresh.has(set.id) ? "animate-expand-in " : ""}flex items-center font-medium text-base-content/80 dark:text-[color-mix(in_oklab,var(--color-base-content),white_30%)] ${dense ? "gap-2 min-h-6 text-sm" : "gap-3 min-h-8"}`}
+                >
+                  <span
+                    className={`shrink-0 text-xs font-semibold tracking-wide text-base-content/50 dark:text-base-content/75 ${dense ? "w-8 tabular-nums" : "w-22"}`}
+                    aria-label={dense ? labels[i] : undefined}
                   >
-                    <span
-                      className={`shrink-0 text-xs font-semibold tracking-wide text-base-content/50 dark:text-base-content/75 ${dense ? "w-8 tabular-nums" : "w-22"}`}
-                      aria-label={dense ? labels[i] : undefined}
+                    {dense ? labels[i].replace("Set ", "") : labels[i]}
+                  </span>
+                  {dense ? (
+                    <button
+                      type="button"
+                      className="flex-1 min-w-0 flex items-center gap-3 text-left tabular-nums cursor-pointer hover:text-base-content dark:hover:text-base-content disabled:cursor-default"
+                      disabled={!onUpdate}
+                      onClick={() => setEditingId(set.id)}
+                      aria-label={
+                        onUpdate &&
+                        `Edit ${labels[i].toLowerCase()} of ${name}: ${describeSet(set)}`
+                      }
                     >
-                      {dense ? labels[i].replace("Set ", "") : labels[i]}
+                      <DenseSet set={set} />
+                      <RestNote seconds={set.rest_seconds} dense />
+                    </button>
+                  ) : onUpdate ? (
+                    <button
+                      type="button"
+                      className="flex-1 text-left tabular-nums cursor-pointer hover:text-base-content dark:hover:text-base-content"
+                      onClick={() => setEditingId(set.id)}
+                      aria-label={`Edit ${labels[i].toLowerCase()} of ${name}: ${describeSet(set)}`}
+                    >
+                      {describeSet(set)}
+                      <RestNote seconds={set.rest_seconds} />
+                    </button>
+                  ) : (
+                    <span className="flex-1 tabular-nums">
+                      {describeSet(set)}
+                      <RestNote seconds={set.rest_seconds} />
                     </span>
-                    {dense ? (
-                      <button
-                        type="button"
-                        className="flex-1 min-w-0 flex items-center gap-3 text-left tabular-nums cursor-pointer hover:text-base-content dark:hover:text-base-content disabled:cursor-default"
-                        disabled={!onUpdate}
-                        onClick={() => setEditingId(set.id)}
-                        aria-label={
-                          onUpdate &&
-                          `Edit ${labels[i].toLowerCase()} of ${name}: ${describeSet(set)}`
-                        }
-                      >
-                        <DenseSet set={set} />
-                        <RestNote seconds={set.rest_seconds} dense />
-                      </button>
-                    ) : onUpdate ? (
-                      <button
-                        type="button"
-                        className="flex-1 text-left tabular-nums cursor-pointer hover:text-base-content dark:hover:text-base-content"
-                        onClick={() => setEditingId(set.id)}
-                        aria-label={`Edit ${labels[i].toLowerCase()} of ${name}: ${describeSet(set)}`}
-                      >
-                        {describeSet(set)}
-                        <RestNote seconds={set.rest_seconds} />
-                      </button>
-                    ) : (
-                      <span className="flex-1 tabular-nums">
-                        {describeSet(set)}
-                        <RestNote seconds={set.rest_seconds} />
-                      </span>
-                    )}
-                    {onUpdate && (
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-circle btn-xs text-base-content/50 dark:text-base-content/75"
-                        onClick={() => setEditingId(set.id)}
-                        aria-hidden="true"
-                        tabIndex={-1}
-                      >
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          width="14"
-                          height="14"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <path d="M12 20h9" />
-                          <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-                        </svg>
-                      </button>
-                    )}
-                    {onRemove && !dense && (
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-circle btn-xs text-base-content/50 dark:text-base-content/75"
-                        onClick={() => onRemove([set])}
-                        aria-label={`Delete ${labels[i].toLowerCase()} of ${name}`}
-                      >
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          width="14"
-                          height="14"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <path d="M18 6 6 18" />
-                          <path d="m6 6 12 12" />
-                        </svg>
-                      </button>
-                    )}
-                  </li>
-                ),
-              )}
+                  )}
+                </li>
+              ))}
             </ol>
+            {editingSet && onUpdate && (
+              <SetEditModal
+                title={`${editingLabel} of ${name}`}
+                onClose={() => {
+                  clearDraft(`set:${editingSet.id}`);
+                  setEditingId(null);
+                }}
+              >
+                <SetForm
+                  suggestions={suggestions}
+                  initial={editingSet}
+                  draft={`set:${editingSet.id}`}
+                  rest={editRest}
+                  isUnilateral={isUnilateral}
+                  hold={
+                    isHold
+                      ? isHold(editingSet.exercise_name)
+                      : editingSet.duration_seconds != null &&
+                        editingSet.reps == null
+                  }
+                  onSplit={
+                    onSplit &&
+                    (() => {
+                      onSplit(editingSet);
+                      setEditingId(null);
+                    })
+                  }
+                  onDelete={
+                    onRemove &&
+                    (() => {
+                      onRemove([editingSet]);
+                      setEditingId(null);
+                    })
+                  }
+                  onDeleteExercise={
+                    onRemove && sets.length > 1
+                      ? {
+                          label: `Delete ${name} (all ${sets.length} sets)`,
+                          run: () => {
+                            onRemove(sets);
+                            setEditingId(null);
+                          },
+                        }
+                      : undefined
+                  }
+                  submitLabel="Save"
+                  onCancel={() => setEditingId(null)}
+                  onAdd={(changes) => {
+                    onUpdate(editingSet, changes);
+                    setEditingId(null);
+                  }}
+                />
+              </SetEditModal>
+            )}
           </div>
         );
       })}

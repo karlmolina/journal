@@ -265,6 +265,14 @@ body {
   }
 }
 
+/* Space to keep clear at the bottom of the screen: the home indicator, or the
+   bottom tab bar while it shows (BottomNav sets it to its own height). Use it
+   instead of env(safe-area-inset-bottom) for anything pinned to the bottom of
+   a page; overlays that cover the tab bar keep the env() value. */
+:root {
+  --safe-bottom: env(safe-area-inset-bottom);
+}
+
 /* Chart line colors: eight categorical hues in a fixed, colorblind-checked
    order, stepped separately for light and dark surfaces. */
 :root {

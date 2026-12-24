@@ -73,6 +73,27 @@ describe("active workout", () => {
     ).toBeInTheDocument();
   });
 
+  it("edits a finished set in a dialog opened by tapping it", async () => {
+    const user = userEvent.setup();
+    const w = renderWorkout([exercise("Squat", { sets: 3 })]);
+    render(<w.Harness />);
+
+    await doSet(user);
+
+    // No separate pencil or delete buttons on the row.
+    noButton(/Delete set 1 of Squat/);
+
+    await user.click(button(/Edit set 1 of Squat: 8 reps/));
+    const dialog = screen.getByRole("dialog", { name: /Edit set 1 of Squat/ });
+    expect(dialog).toBeInTheDocument();
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "Delete set" }),
+    );
+    expect(w.onRemoveSets).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog", { name: /Edit set/ })).toBeNull();
+  });
+
   it("goes back to the running set with Back to the set", async () => {
     const user = userEvent.setup();
     const w = renderWorkout([exercise("Squat", { sets: 2 })]);

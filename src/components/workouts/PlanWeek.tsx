@@ -137,7 +137,7 @@ export default function PlanWeek({
       </ul>
 
       {!inProgress && (
-        <div className="sticky bottom-[calc(0.75rem+env(safe-area-inset-bottom))] flex justify-center">
+        <div className="sticky bottom-[calc(0.75rem+var(--safe-bottom))] flex justify-center">
           <button
             type="button"
             className="btn btn-primary rounded-full font-bold shadow-md"

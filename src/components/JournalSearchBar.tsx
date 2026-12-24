@@ -20,7 +20,7 @@ export default function JournalSearchBar({
   return (
     <form
       onSubmit={onSubmit}
-      className="shrink-0 bg-base-100 flex items-end gap-2 pt-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] sm:pt-10 sm:pb-[calc(env(safe-area-inset-bottom)+2.5rem)]"
+      className="shrink-0 bg-base-100 flex items-end gap-2 pt-4 pb-[calc(var(--safe-bottom)+1rem)] sm:pt-10 sm:pb-[calc(var(--safe-bottom)+2.5rem)]"
     >
       <label className="input relative flex-1 h-14 rounded-3xl bg-base-content/8 border-0 shadow-sm text-lg font-medium text-base-content/90 dark:text-[color-mix(in_oklab,var(--color-base-content),white_45%)] gap-0 pl-14 pr-14 sm:h-16 sm:pl-16 sm:pr-16 focus-within:outline-none [&_input]:placeholder:text-base-content/50">
         <button

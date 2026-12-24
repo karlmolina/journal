@@ -69,7 +69,7 @@ export default function ClaudeNotes() {
         type="button"
         aria-label="Notes for Claude"
         title="Notes for Claude"
-        className="fixed left-3 z-40 size-9 rounded-full grid place-items-center bg-base-100 dark:bg-base-300 text-base-content/60 dark:text-base-content/75 shadow-md ring-1 ring-base-content/10 cursor-pointer transition active:scale-95 hover:text-base-content bottom-(--bottom-dock,calc(env(safe-area-inset-bottom)+1rem))"
+        className="fixed left-3 z-40 size-9 rounded-full grid place-items-center bg-base-100 dark:bg-base-300 text-base-content/60 dark:text-base-content/75 shadow-md ring-1 ring-base-content/10 cursor-pointer transition active:scale-95 hover:text-base-content bottom-(--bottom-dock,calc(var(--safe-bottom)+1rem))"
         onClick={() => setOpen(true)}
         hidden={open}
       >

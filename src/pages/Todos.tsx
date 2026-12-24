@@ -163,7 +163,7 @@ export default function Todos() {
   );
 
   return (
-    <div className="max-w-xl mx-auto px-2 sm:px-6 min-h-dvh flex flex-col gap-3 pb-[calc(5rem+env(safe-area-inset-bottom))]">
+    <div className="max-w-xl mx-auto px-2 sm:px-6 min-h-dvh flex flex-col gap-3 pb-[calc(5rem+var(--safe-bottom))]">
       <TopBar
         userPhoto={
           user?.user_metadata?.avatar_url ?? user?.user_metadata?.picture
