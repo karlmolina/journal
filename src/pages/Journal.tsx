@@ -583,7 +583,7 @@ export default function Journal() {
         ) : (
           <form
             onSubmit={handleSubmit}
-            className="shrink-0 bg-base-100 pt-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] sm:pt-10 sm:pb-[calc(env(safe-area-inset-bottom)+2.5rem)]"
+            className="shrink-0 bg-base-100 pt-4 pb-[calc(var(--safe-bottom)+1rem)] sm:pt-10 sm:pb-[calc(var(--safe-bottom)+2.5rem)]"
           >
             <div
               className={`bg-base-content/8 rounded-3xl flex flex-wrap items-center transition-[padding] duration-150 focus-within:bg-base-content/10 ${

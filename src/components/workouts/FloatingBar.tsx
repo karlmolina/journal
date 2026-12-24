@@ -78,7 +78,7 @@ export default function FloatingBar({
   return (
     <div
       ref={bar}
-      className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] pointer-events-none"
+      className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pb-[calc(var(--safe-bottom)+1rem)] pointer-events-none"
     >
       <span />
       {awayFrom ? (

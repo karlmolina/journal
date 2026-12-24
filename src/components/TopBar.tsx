@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { themeChange } from "theme-change";
 import { useAuth } from "../context/AuthContext";
+import BottomNav from "./BottomNav";
 
 interface TopBarProps {
   userPhoto?: string | null;
@@ -110,53 +111,6 @@ function ThemeSwatch({ theme }: { theme: string }) {
   );
 }
 
-const SECTIONS = [
-  {
-    to: "/journal",
-    label: "Journal",
-    icon: (
-      <>
-        <path d="M12 20h9" />
-        <path d="M16.4 3.6a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z" />
-      </>
-    ),
-  },
-  {
-    to: "/workouts",
-    label: "Workouts",
-    icon: (
-      <>
-        <path d="M6.5 6.5v11" />
-        <path d="M17.5 6.5v11" />
-        <path d="M3 9.5v5" />
-        <path d="M21 9.5v5" />
-        <path d="M6.5 12h11" />
-      </>
-    ),
-  },
-  {
-    to: "/todos",
-    label: "Todos",
-    icon: (
-      <>
-        <rect x="3.5" y="3.5" width="17" height="17" rx="2" />
-        <path d="m8 12 3 3 5-6" />
-      </>
-    ),
-  },
-  {
-    to: "/meals",
-    label: "Meals",
-    icon: (
-      <>
-        <path d="M3 2v7a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V2" />
-        <path d="M7 2v20" />
-        <path d="M21 15V2a5 5 0 0 0-5 5v6a2 2 0 0 0 2 2h3Zm0 0v7" />
-      </>
-    ),
-  },
-];
-
 // Pages kept in the profile menu so the tabs stay roomy.
 const MENU_PAGES = [
   {
@@ -196,32 +150,6 @@ function NavIcon({ children }: { children: React.ReactNode }) {
   );
 }
 
-// Switches between the journal, workouts, to-dos and meals. Icons only on narrow
-// screens so the title and both menus still fit on one row.
-function SectionTabs() {
-  return (
-    <nav className="flex items-center gap-0.5">
-      {SECTIONS.map(({ to, label, icon }) => (
-        <NavLink
-          key={to}
-          to={to}
-          aria-label={label}
-          className={({ isActive }) =>
-            `flex items-center gap-1.5 border-b-2 px-1.5 pt-1.5 pb-1 text-sm font-semibold transition min-[400px]:px-2 sm:px-2.5 ${
-              isActive
-                ? "border-primary text-base-content"
-                : "border-transparent text-base-content/50 dark:text-base-content/65 hover:text-base-content dark:hover:text-base-content"
-            }`
-          }
-        >
-          <NavIcon>{icon}</NavIcon>
-          <span className="hidden sm:inline">{label}</span>
-        </NavLink>
-      ))}
-    </nav>
-  );
-}
-
 export default function TopBar({ userPhoto, onSignOut }: TopBarProps) {
   const photo = useCachedPhoto(userPhoto);
   const { membership } = useAuth();
@@ -234,13 +162,12 @@ export default function TopBar({ userPhoto, onSignOut }: TopBarProps) {
 
   return (
     <div className="flex justify-between items-center gap-2 py-2 sm:py-4">
+      <BottomNav />
       <h1 className="text-2xl font-extrabold tracking-tight ml-2 sm:ml-0">
         Journal<span className="text-primary">8</span>
       </h1>
 
       <div className="flex items-center">
-        <SectionTabs />
-
         {/* Profile dropdown. The photo fills its button while the other icons are
             small glyphs, so it is inset and given extra margin to look evenly
             spaced. */}

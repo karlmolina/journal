@@ -21,7 +21,7 @@ export default function Meals() {
   const meals = useMeals(user?.id);
 
   return (
-    <div className="max-w-xl mx-auto px-2 sm:px-6 min-h-dvh flex flex-col pb-[calc(1rem+env(safe-area-inset-bottom))]">
+    <div className="max-w-xl mx-auto px-2 sm:px-6 min-h-dvh flex flex-col pb-[calc(1rem+var(--safe-bottom))]">
       <TopBar
         userPhoto={
           user?.user_metadata?.avatar_url ?? user?.user_metadata?.picture
