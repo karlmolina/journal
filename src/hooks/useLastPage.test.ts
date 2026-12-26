@@ -4,7 +4,9 @@ import {
   LAST_PAGE_KEY,
   appDay,
   openingPage,
+  resumePage,
 } from "./useLastPage";
+import { writeSettings } from "../functions/settings";
 
 describe("opening page", () => {
   beforeEach(() => localStorage.clear());
@@ -23,5 +25,16 @@ describe("opening page", () => {
     localStorage.setItem(LAST_OPEN_DAY_KEY, "2026-12-04");
     localStorage.setItem(LAST_PAGE_KEY, "/journal");
     expect(openingPage(new Date(2026, 11, 5, 1, 30))).toBe("/journal");
+  });
+
+  it("follows the start page and sleep choice from Settings", () => {
+    localStorage.setItem(LAST_PAGE_KEY, "/workouts/plan");
+    writeSettings({ startPage: "/todos", sleepFirst: false });
+    expect(openingPage(new Date(2026, 11, 4, 8, 0))).toBe("/todos");
+    expect(resumePage(new Date(2026, 11, 4, 9, 0))).toBe("/todos");
+    writeSettings({ startPage: "last", sleepFirst: true });
+    expect(openingPage(new Date(2026, 11, 5, 8, 0))).toBe("/sleep");
+    expect(openingPage(new Date(2026, 11, 5, 9, 0))).toBe("/workouts/plan");
+    expect(resumePage(new Date(2026, 11, 5, 10, 0))).toBeNull();
   });
 });

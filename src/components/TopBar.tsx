@@ -129,6 +129,22 @@ const MENU_PAGES = [
       </>
     ),
   },
+  {
+    to: "/settings",
+    label: "Settings",
+    icon: (
+      <>
+        <path d="M4 6h10" />
+        <path d="M18 6h2" />
+        <circle cx="16" cy="6" r="2" />
+        <path d="M4 12h4" />
+        <path d="M12 12h8" />
+        <circle cx="10" cy="12" r="2" />
+        <path d="M4 18h12" />
+        <circle cx="18" cy="18" r="2" />
+      </>
+    ),
+  },
 ];
 
 function NavIcon({ children }: { children: React.ReactNode }) {
