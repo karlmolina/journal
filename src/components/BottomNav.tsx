@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useSettings } from "../functions/settings";
-import { sectionIndex } from "../functions/sectionSwipe";
+import { adjacentSection } from "../functions/sectionSwipe";
 import useSectionSwipe from "../hooks/useSectionSwipe";
 
 const SECTIONS = [
@@ -81,22 +81,15 @@ function useTyping() {
   return typing;
 }
 
-// Sliding a finger along the bar lights up the tab under it, and letting go
-// there opens it. A quick flick along the bar without crossing into another
-// tab goes one section over, like swiping the page.
-function useBarSlide(enabled: boolean) {
+// Swiping sideways along the bar goes one section over, the same way as
+// turning a page: finger to the left shows the next section, to the right
+// the one before. A tap still opens the tab under it.
+function useBarSwipe(enabled: boolean) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const [preview, setPreview] = useState<number | null>(null);
-  const drag = useRef<{ x: number; t: number; moved: boolean } | null>(null);
-  // A slide ends with a click on the tab it started on; that one is ignored.
+  const drag = useRef<{ x: number; y: number } | null>(null);
+  // A swipe ends with a click on the tab it started on; that one is ignored.
   const swallowClick = useRef(false);
-
-  const tabAt = (el: HTMLElement, x: number) => {
-    const { left, width } = el.getBoundingClientRect();
-    const i = Math.floor(((x - left) / width) * SECTIONS.length);
-    return Math.min(SECTIONS.length - 1, Math.max(0, i));
-  };
 
   const bind = enabled
     ? {
@@ -104,35 +97,24 @@ function useBarSlide(enabled: boolean) {
           swallowClick.current = false;
           drag.current =
             e.touches.length === 1
-              ? { x: e.touches[0].clientX, t: performance.now(), moved: false }
+              ? { x: e.touches[0].clientX, y: e.touches[0].clientY }
               : null;
-        },
-        onTouchMove: (e: React.TouchEvent<HTMLElement>) => {
-          const d = drag.current;
-          if (!d || e.touches.length !== 1) return;
-          const x = e.touches[0].clientX;
-          if (!d.moved && Math.abs(x - d.x) < 12) return;
-          d.moved = true;
-          setPreview(tabAt(e.currentTarget, x));
         },
         onTouchEnd: (e: React.TouchEvent<HTMLElement>) => {
           const d = drag.current;
           drag.current = null;
-          setPreview(null);
-          if (!d?.moved) return;
+          const t = e.changedTouches[0];
+          if (!d || !t) return;
+          const dx = t.clientX - d.x;
+          const dy = t.clientY - d.y;
+          if (Math.abs(dx) < BAR_SWIPE_PX || Math.abs(dx) < Math.abs(dy))
+            return;
           swallowClick.current = true;
-          const x = e.changedTouches[0]?.clientX ?? d.x;
-          const current = sectionIndex(pathname);
-          let target = tabAt(e.currentTarget, x);
-          const quick = performance.now() - d.t < 300;
-          if (target === current && quick && Math.abs(x - d.x) > 30)
-            target = current + (x < d.x ? -1 : 1);
-          const to = SECTIONS[target]?.to;
-          if (to && target !== current) navigate(to);
+          const to = adjacentSection(pathname, dx);
+          if (to) navigate(to);
         },
         onTouchCancel: () => {
           drag.current = null;
-          setPreview(null);
         },
         style: { touchAction: "none" } as React.CSSProperties,
       }
@@ -144,8 +126,11 @@ function useBarSlide(enabled: boolean) {
     e.preventDefault();
   };
 
-  return { bind, preview, onClick };
+  return { bind, onClick };
 }
+
+// How far a finger moves along the bar to count as a swipe.
+const BAR_SWIPE_PX = 30;
 
 // The app's sections as tabs along the bottom of the screen, like a phone
 // app. Its height goes into --safe-bottom so bottom bars, floating buttons and
@@ -155,7 +140,7 @@ export default function BottomNav() {
   const typing = useTyping();
   const [{ swipeSections }] = useSettings();
   useSectionSwipe(swipeSections);
-  const slide = useBarSlide(swipeSections);
+  const slide = useBarSwipe(swipeSections);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -184,14 +169,12 @@ export default function BottomNav() {
         data-no-swipe
         {...slide.bind}
       >
-        {SECTIONS.map(({ to, label, icon }, i) => (
+        {SECTIONS.map(({ to, label, icon }) => (
           <NavLink
             key={to}
             to={to}
             onClick={slide.onClick}
-            className={({ isActive: current }) => {
-              const isActive =
-                slide.preview === null ? current : slide.preview === i;
+            className={({ isActive }) => {
               return `relative flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[11px] font-semibold tracking-wide transition active:scale-95 ${
                 isActive
                   ? "text-primary"
@@ -199,9 +182,7 @@ export default function BottomNav() {
               }`;
             }}
           >
-            {({ isActive: current }) => {
-              const isActive =
-                slide.preview === null ? current : slide.preview === i;
+            {({ isActive }) => {
               return (
                 <>
                   {/* A short rule over the current tab, like the underline the

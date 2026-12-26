@@ -4,15 +4,8 @@ import TopBar from "../components/TopBar";
 import ErrorBanner from "../components/ErrorBanner";
 import { useAuth } from "../context/AuthContext";
 import signOut from "../functions/signOut";
+import { MEAL_TABS as TABS } from "../functions/sectionSwipe";
 import useMeals from "../hooks/useMeals";
-
-const TABS = [
-  { to: "/meals", label: "Plan", end: true },
-  { to: "/meals/groceries", label: "Groceries" },
-  { to: "/meals/home", label: "At home" },
-  { to: "/meals/library", label: "Library" },
-  { to: "/meals/share", label: "Share" },
-];
 
 // Shell for the meals section: the top bar, its own tabs, and the page. The
 // meals are loaded here once and shared with every page through the outlet.

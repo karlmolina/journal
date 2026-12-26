@@ -6,6 +6,7 @@ import {
 import formatDate from "../functions/formatDate";
 import type { ShownLabel } from "../functions/journalLabels";
 import { LabelTag } from "./JournalLabels";
+import { claimHold } from "../functions/holdNote";
 
 // The database wraps search matches in these private-use characters.
 const MATCH_START = "\ue000";
@@ -117,6 +118,8 @@ function useHoldWord(onWord?: (word: string) => void, onTap?: () => void) {
     onPointerDown: (e: RPointerEvent) => {
       held.current = false;
       if (e.pointerType === "mouse") return;
+      // Holding a word picks it, rather than opening a note for Claude.
+      claimHold(e.nativeEvent);
       cancel();
       const { clientX: x, clientY: y } = e;
       hold.current = {

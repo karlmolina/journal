@@ -1,5 +1,6 @@
 import type React from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { claimHold, isHoldClaimed } from "../functions/holdNote";
 
 // Near the top or bottom of the screen, a dragged item scrolls the page.
 const EDGE_PX = 72;
@@ -31,8 +32,9 @@ export function dropIndex(mids: number[], from: number, center: number) {
 const NOT_HELD =
   "input, textarea, select, [contenteditable], [role=dialog], [style*='touch-action']";
 
-// A press inside a nested list lifts the innermost item only.
-const claimed = new WeakSet<Event>();
+// A press inside a nested list lifts the innermost item only. The same marks
+// keep a hold on a card from also opening a note for Claude.
+const claimed = { add: claimHold, has: isHoldClaimed };
 
 // Drag a list's items up and down to put them in a new order. The item
 // follows the finger, the others slide out of its way, and letting go calls

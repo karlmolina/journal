@@ -8,18 +8,25 @@ export const SETTINGS_KEY = "journal_settings";
 export type StartPage =
   "last" | "/journal" | "/workouts" | "/todos" | "/meals" | "/sleep" | "/goals";
 
+// Where the first open of each day goes, or "off" to open as usual.
+export type FirstOpenPage = Exclude<StartPage, "last"> | "off";
+
 export interface Settings {
   startPage: StartPage;
-  // The first open of each day goes to Sleep to log last night.
-  sleepFirst: boolean;
-  // Swiping left or right on a page goes to the next or previous section.
+  // The first open of each day goes here, like Sleep to log last night.
+  firstOpenPage: FirstOpenPage;
+  // Swiping left or right on a page goes to its next or previous tab, and
+  // along the bottom bar to the next or previous section.
   swipeSections: boolean;
+  // Holding a finger on anything opens a note for Claude about it.
+  holdToNote: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   startPage: "last",
-  sleepFirst: true,
+  firstOpenPage: "/sleep",
   swipeSections: true,
+  holdToNote: true,
 };
 
 export const START_PAGES: { value: StartPage; label: string }[] = [
@@ -31,6 +38,23 @@ export const START_PAGES: { value: StartPage; label: string }[] = [
   { value: "/sleep", label: "Sleep" },
   { value: "/goals", label: "Goals" },
 ];
+
+export const FIRST_OPEN_PAGES: { value: FirstOpenPage; label: string }[] = [
+  { value: "off", label: "Off" },
+  ...START_PAGES.filter(
+    (p): p is { value: Exclude<StartPage, "last">; label: string } =>
+      p.value !== "last",
+  ),
+];
+
+// Settings saved before the first-open page could be picked had a
+// sleepFirst switch.
+function migrate(parsed: Record<string, unknown>): Partial<Settings> {
+  const { sleepFirst, ...rest } = parsed;
+  if (typeof sleepFirst === "boolean" && !("firstOpenPage" in rest))
+    rest.firstOpenPage = sleepFirst ? "/sleep" : "off";
+  return rest as Partial<Settings>;
+}
 
 let cached: { raw: string | null; value: Settings } | null = null;
 
@@ -46,7 +70,7 @@ export function readSettings(): Settings {
   try {
     const parsed = raw ? JSON.parse(raw) : null;
     if (parsed && typeof parsed === "object")
-      value = { ...DEFAULT_SETTINGS, ...parsed };
+      value = { ...DEFAULT_SETTINGS, ...migrate(parsed) };
   } catch {
     // Unreadable: defaults.
   }
