@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { readSettings } from "../functions/settings";
 
 export const LAST_PAGE_KEY = "journal_last_page";
 export const LAST_OPEN_DAY_KEY = "journal_last_open_day";
 
 // Pages worth coming back to; sign-in and the root redirect are not.
-const SAVED = /^\/(journal|workouts|sleep|goals|meals|invites)(\/|$|\?)/;
+const SAVED = /^\/(journal|workouts|todos|sleep|goals|meals|invites)(\/|$|\?)/;
 
 // A day starts at 4 AM, so opening the app after midnight before bed still
 // counts as the evening before.
@@ -44,15 +45,27 @@ export function firstOpenToday(now = new Date()): boolean {
 }
 
 // Where opening the app lands: the sleep tracker the first time each day,
-// so last night gets logged, otherwise the page you were last on.
+// so last night gets logged, otherwise the start page picked in Settings
+// (by default the page you were last on).
 export function openingPage(now = new Date()): string | null {
-  return firstOpenToday(now) ? "/sleep" : readLastPage();
+  const { sleepFirst, startPage } = readSettings();
+  if (firstOpenToday(now) && sleepFirst) return "/sleep";
+  return startPage === "last" ? readLastPage() : startPage;
+}
+
+// Where coming back to the app after a while away goes, if anywhere: like
+// opening it, except "where I left off" stays put.
+export function resumePage(now = new Date()): string | null {
+  const { sleepFirst, startPage } = readSettings();
+  if (firstOpenToday(now) && sleepFirst) return "/sleep";
+  return startPage === "last" ? null : startPage;
 }
 
 // Remembers the page you're on and goes back to it when the app is opened on
 // the journal, where the sign-in redirect and home screen shortcuts land. The
 // root page sends you there itself. The first open of the day goes to the
-// sleep tracker instead, also when the app comes back from the background.
+// sleep tracker instead, also when the app comes back from the background
+// (and so does a fixed start page from Settings).
 export default function useLastPage() {
   const { user, loading } = useAuth();
   const location = useLocation();
@@ -100,8 +113,8 @@ export default function useLastPage() {
       const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
       hiddenAt = null;
       if (away < RESUME_AFTER_MS) return;
-      if (firstOpenToday() && window.location.pathname !== "/sleep")
-        navigate("/sleep");
+      const target = resumePage();
+      if (target && window.location.pathname !== target) navigate(target);
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
