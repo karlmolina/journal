@@ -44,20 +44,20 @@ export function firstOpenToday(now = new Date()): boolean {
   }
 }
 
-// Where opening the app lands: the sleep tracker the first time each day,
-// so last night gets logged, otherwise the start page picked in Settings
+// Where opening the app lands: the first-open page from Settings the first
+// time each day (by default Sleep, so last night gets logged), otherwise the start page picked in Settings
 // (by default the page you were last on).
 export function openingPage(now = new Date()): string | null {
-  const { sleepFirst, startPage } = readSettings();
-  if (firstOpenToday(now) && sleepFirst) return "/sleep";
+  const { firstOpenPage, startPage } = readSettings();
+  if (firstOpenToday(now) && firstOpenPage !== "off") return firstOpenPage;
   return startPage === "last" ? readLastPage() : startPage;
 }
 
 // Where coming back to the app after a while away goes, if anywhere: like
 // opening it, except "where I left off" stays put.
 export function resumePage(now = new Date()): string | null {
-  const { sleepFirst, startPage } = readSettings();
-  if (firstOpenToday(now) && sleepFirst) return "/sleep";
+  const { firstOpenPage, startPage } = readSettings();
+  if (firstOpenToday(now) && firstOpenPage !== "off") return firstOpenPage;
   return startPage === "last" ? null : startPage;
 }
 

@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
-  adjacentSection,
+  adjacentTab,
   isPageSwipe,
   swipeAllowedFrom,
 } from "../functions/sectionSwipe";
@@ -15,8 +15,8 @@ const covered = () =>
     "[role=dialog], dialog[open], .modal-open, .modal-toggle:checked",
   );
 
-// Swiping left or right anywhere on a section's page goes to the next or
-// previous section in the bottom bar. Touches on fields, dialogs, drag
+// Swiping left or right anywhere on a page goes to the next or previous of
+// the page's own tabs (Workouts and Meals); the bottom bar has its own swipe. Touches on fields, dialogs, drag
 // handles and sideways scrollers are left alone.
 export default function useSectionSwipe(enabled: boolean) {
   const navigate = useNavigate();
@@ -62,7 +62,7 @@ export default function useSectionSwipe(enabled: boolean) {
         startedAfter: (movedAt ?? now) - s.t,
       };
       if (!isPageSwipe(track, window.innerWidth)) return;
-      const to = adjacentSection(pathname, track.dx);
+      const to = adjacentTab(pathname, track.dx);
       if (to) navigate(to);
     };
     const onCancel = () => {

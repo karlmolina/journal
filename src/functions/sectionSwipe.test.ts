@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adjacentSection, isPageSwipe } from "./sectionSwipe";
+import { adjacentSection, adjacentTab, isPageSwipe } from "./sectionSwipe";
 
 describe("section swipe", () => {
   it("swiping left goes to the next section, right to the previous", () => {
@@ -9,6 +9,19 @@ describe("section swipe", () => {
     expect(adjacentSection("/journal", 100)).toBeNull();
     expect(adjacentSection("/meals", -100)).toBeNull();
     expect(adjacentSection("/sleep", -100)).toBeNull();
+  });
+
+  it("a page swipe goes to the page's own next or previous tab", () => {
+    expect(adjacentTab("/workouts", -100)).toBe("/workouts/library");
+    expect(adjacentTab("/workouts/library/abc", -100)).toBe(
+      "/workouts/injuries",
+    );
+    expect(adjacentTab("/workouts/plan", -100)).toBeNull();
+    expect(adjacentTab("/workouts/library", 100)).toBe("/workouts");
+    expect(adjacentTab("/meals/share/xyz", 100)).toBe("/meals/library");
+    expect(adjacentTab("/meals", 100)).toBeNull();
+    expect(adjacentTab("/journal", -100)).toBeNull();
+    expect(adjacentTab("/todos", 100)).toBeNull();
   });
 
   it("only counts quick, mostly sideways swipes", () => {

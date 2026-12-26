@@ -1,7 +1,12 @@
 import TopBar from "../components/TopBar";
 import { cardClass } from "../components/styles";
 import { useAuth } from "../context/AuthContext";
-import { START_PAGES, useSettings } from "../functions/settings";
+import {
+  FIRST_OPEN_PAGES,
+  START_PAGES,
+  type FirstOpenPage,
+  useSettings,
+} from "../functions/settings";
 import signOut from "../functions/signOut";
 
 const muted = "text-base-content/55 dark:text-base-content/75";
@@ -75,18 +80,43 @@ export default function Settings() {
         </p>
       </section>
 
+      <section className={cardClass}>
+        <label className="flex items-center gap-3">
+          <span className="flex-1 min-w-0">
+            <span className="block font-semibold">First open each day</span>
+            <span className={`block text-sm ${muted}`}>
+              The first time you open the app each day, go here first, like
+              Sleep to log last night.
+            </span>
+          </span>
+          <select
+            className="select select-sm w-auto rounded-full font-semibold"
+            value={settings.firstOpenPage}
+            onChange={(e) =>
+              update({ firstOpenPage: e.target.value as FirstOpenPage })
+            }
+          >
+            {FIRST_OPEN_PAGES.map(({ value, label }) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </section>
+
       <section className={`${cardClass} divide-y divide-base-content/10 py-1`}>
         <Switch
-          label="Sleep first each day"
-          hint="The first time you open the app each day, go to Sleep to log last night."
-          checked={settings.sleepFirst}
-          onChange={(sleepFirst) => update({ sleepFirst })}
-        />
-        <Switch
-          label="Swipe between sections"
-          hint="Swipe left or right on a page, or along the bottom bar, to go to the next section."
+          label="Swipe between tabs"
+          hint="Swipe left or right on a page to go to its next tab (Workouts and Meals). Swipe along the bottom bar to go to the next section."
           checked={settings.swipeSections}
           onChange={(swipeSections) => update({ swipeSections })}
+        />
+        <Switch
+          label="Hold to note for Claude"
+          hint="Hold a finger on anything in the app to write Claude a note about it."
+          checked={settings.holdToNote}
+          onChange={(holdToNote) => update({ holdToNote })}
         />
       </section>
     </div>

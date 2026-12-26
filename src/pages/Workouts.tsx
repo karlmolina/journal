@@ -3,14 +3,7 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import TopBar from "../components/TopBar";
 import { useAuth } from "../context/AuthContext";
 import signOut from "../functions/signOut";
-
-const TABS = [
-  { to: "/workouts", label: "Workout", end: true },
-  { to: "/workouts/library", label: "Library" },
-  { to: "/workouts/injuries", label: "Injuries" },
-  { to: "/workouts/progress", label: "Progress" },
-  { to: "/workouts/plan", label: "Plan" },
-];
+import { WORKOUT_TABS as TABS } from "../functions/sectionSwipe";
 
 // Shell for the workouts section: the top bar, its own tabs, and the page.
 export default function Workouts() {

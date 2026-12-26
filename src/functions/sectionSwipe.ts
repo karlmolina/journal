@@ -16,6 +16,46 @@ export function adjacentSection(pathname: string, dx: number): string | null {
   return SECTION_PATHS[next] ?? null;
 }
 
+export interface PageTab {
+  to: string;
+  label: string;
+  // Only the exact path counts (the section's first tab).
+  end?: boolean;
+}
+
+// The tabs along the top of the sections that have them.
+export const WORKOUT_TABS: PageTab[] = [
+  { to: "/workouts", label: "Workout", end: true },
+  { to: "/workouts/library", label: "Library" },
+  { to: "/workouts/injuries", label: "Injuries" },
+  { to: "/workouts/progress", label: "Progress" },
+  { to: "/workouts/plan", label: "Plan" },
+];
+
+export const MEAL_TABS: PageTab[] = [
+  { to: "/meals", label: "Plan", end: true },
+  { to: "/meals/groceries", label: "Groceries" },
+  { to: "/meals/home", label: "At home" },
+  { to: "/meals/library", label: "Library" },
+  { to: "/meals/share", label: "Share" },
+];
+
+const PAGE_TABS = [WORKOUT_TABS, MEAL_TABS];
+
+// The tab a swipe on the page goes to, within the page's own tabs: a swipe
+// to the left shows the next one. Null at either end or on a page without
+// tabs.
+export function adjacentTab(pathname: string, dx: number): string | null {
+  for (const tabs of PAGE_TABS) {
+    const i = tabs.findIndex(({ to, end }) =>
+      end ? pathname === to : pathname === to || pathname.startsWith(`${to}/`),
+    );
+    if (i < 0) continue;
+    return tabs[i + (dx < 0 ? 1 : -1)]?.to ?? null;
+  }
+  return null;
+}
+
 export interface SwipeTrack {
   dx: number;
   dy: number;
