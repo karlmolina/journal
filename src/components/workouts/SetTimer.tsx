@@ -20,6 +20,8 @@ import ExerciseHeader, { PlanLines } from "./ExerciseHeader";
 import RestStartButton, { primaryClass } from "./RestStartButton";
 import ProgressionNudge, { type ProgressionChoice } from "./ProgressionNudge";
 import {
+  bothSides,
+  bothSidesGoal,
   readSaved,
   writeSaved,
   type Phase,
@@ -70,7 +72,12 @@ interface SetTimerProps {
   lastTime?: (exercise: string) => string | null;
   // Rest after a set, and the exercise to do next when it's in a superset.
   // `planDone` when it was the plan's last set: nothing is left to rest for.
-  afterSet: (set: SetInput) => {
+  // `earlier` are sets saved along with it (the first side of a set timed
+  // for both sides).
+  afterSet: (
+    set: SetInput,
+    earlier?: SetInput[],
+  ) => {
     rest: number;
     next?: string;
     planDone?: boolean;
@@ -81,7 +88,8 @@ interface SetTimerProps {
   lookup?: (exercise: string) => Exercise | undefined;
   // Your own notes on exercises.
   exerciseNotes?: ExerciseNotesProps;
-  onSave: (set: SetInput) => void;
+  // One set, or both sides of a one-side-at-a-time set, right first.
+  onSave: (sets: SetInput[]) => void;
   // Finish tapped by mistake: the set just saved is taken back out, and its
   // clock carries on.
   onUnfinish?: () => void;
@@ -268,8 +276,7 @@ export default function SetTimer({
     ((state.phase === "ready" || state.phase === "resting") && !!state.logged);
   useLayoutEffect(() => onLoggedChange?.(logged), [logged, onLoggedChange]);
   const named =
-    !!name.trim() &&
-    !(state.phase === "ready" && state.editing && !hideChange);
+    !!name.trim() && !(state.phase === "ready" && state.editing && !hideChange);
   useLayoutEffect(() => onNamedChange?.(named), [named, onNamedChange]);
   useLayoutEffect(
     () => onPhaseChange?.(state.phase),
@@ -304,10 +311,11 @@ export default function SetTimer({
     restFrom: number,
     logged: boolean,
     current?: Rest,
+    earlier: SetInput[] = [],
   ): Phase => {
     if (set.side === FIRST_SIDE)
       return { phase: "ready", switchTo: SECOND_SIDE, logged };
-    const { rest: target, next, planDone } = afterSet(set);
+    const { rest: target, next, planDone } = afterSet(set, earlier);
     if (planDone) return { phase: "ready", logged, planDone };
     if (next) setName(next);
     if (target > 0)
@@ -340,12 +348,16 @@ export default function SetTimer({
       duration_seconds: since(state.startedAt, state.pausedAt ?? at) || null,
       side: state.side ?? null,
     };
-    onSave({ ...set, rest_seconds: state.restSeconds ?? null });
+    const saved = withRest(
+      bothSides(set, state.side === FIRST_SIDE),
+      state.restSeconds,
+    );
+    onSave(saved);
     setState({
       phase: "done",
       exercise: state.exercise,
       side: state.side,
-      then: afterSaving(set, at, true),
+      then: afterSaving(saved.at(-1)!, at, true, undefined, saved.slice(0, -1)),
       undo: { ...state, reps, weight },
     });
   };
@@ -443,9 +455,20 @@ export default function SetTimer({
 
   const save = (input: SetInput) => {
     if (state.phase !== "logging") return;
-    onSave({ ...input, rest_seconds: state.restSeconds ?? null });
+    // Both sides when it's the first side's turn.
+    const saved = withRest(
+      bothSides(input, state.side === FIRST_SIDE && input.side == null),
+      state.restSeconds,
+    );
+    onSave(saved);
     setState(
-      afterSaving(input, state.stoppedAt ?? Date.now(), false, state.rest),
+      afterSaving(
+        saved.at(-1)!,
+        state.stoppedAt ?? Date.now(),
+        false,
+        state.rest,
+        saved.slice(0, -1),
+      ),
     );
   };
 
@@ -456,7 +479,7 @@ export default function SetTimer({
     </p>
   );
 
-  const startLabel = side ? `Start ${side} side` : "Start";
+  const startLabel = "Start";
 
   // Once a set is going its reps and weight are in the fields below, so the
   // title only says which set it is.
@@ -526,7 +549,10 @@ export default function SetTimer({
                 goalSeconds={
                   countdown > 0
                     ? null
-                    : prefillFor(state.exercise).duration_seconds
+                    : bothSidesGoal(
+                        prefillFor(state.exercise).duration_seconds,
+                        state.side === FIRST_SIDE,
+                      )
                 }
                 clock={
                   // The box the time sits in once the set is done, not editable
@@ -584,7 +610,11 @@ export default function SetTimer({
               <div className={fromRest ? "animate-section-open" : ""}>
                 <div className="min-h-0 overflow-hidden">
                   <div className="flex flex-col gap-2 pt-2">
-                    {state.side && <SideChips side={state.side} />}
+                    {state.side === FIRST_SIDE ? (
+                      <BothSidesNote />
+                    ) : (
+                      state.side && <SideChips side={state.side} />
+                    )}
                     <RepsWeightFields
                       big
                       noReps={
@@ -608,7 +638,6 @@ export default function SetTimer({
             Start now
           </button>
         ) : (
-          // Finishing a first side too: fix it, then start the second.
           <button type="button" className={primaryClass} onClick={stopSet}>
             Finish
           </button>
@@ -639,7 +668,8 @@ export default function SetTimer({
             ...prefillFor(state.exercise),
             exercise_name: state.exercise,
             duration_seconds: state.seconds,
-            side: state.side ?? null,
+            // Both sides, on one set's numbers.
+            side: state.side === FIRST_SIDE ? null : (state.side ?? null),
           }}
           draft={`timer-set:${workoutId}:${storageKey}`}
           submitLabel="Save set"
@@ -658,9 +688,7 @@ export default function SetTimer({
           ? "Rest"
           : name.trim().toLowerCase() !== state.exercise.toLowerCase()
             ? "Next exercise"
-            : side
-              ? `Start ${side} side`
-              : "Next set";
+            : "Next set";
     const button = (
       <div className="flex flex-col items-center">
         <button type="button" className={primaryClass} onClick={carryOn}>
@@ -880,4 +908,14 @@ const ResetIcon = () => (
       clipRule="evenodd"
     />
   </svg>
+);
+
+// The rest before a set goes with its first side; the second follows on.
+const withRest = (sets: SetInput[], rest: number | null | undefined) =>
+  sets.map((s, i) => ({ ...s, rest_seconds: i === 0 ? (rest ?? null) : 0 }));
+
+const BothSidesNote = () => (
+  <p className="text-sm font-semibold text-base-content/60 dark:text-base-content/80">
+    Right, then left: one clock for both sides
+  </p>
 );

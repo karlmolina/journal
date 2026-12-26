@@ -41,6 +41,8 @@ import {
   supersetRuns,
   setsDone,
   dislikedNames,
+  lastSetOf,
+  swappedReps,
 } from "../../functions/planProgress";
 import {
   recommendExercises,
@@ -333,12 +335,26 @@ export default function Session() {
       ? plans.find((p) => p.id === active.plan_id)
       : undefined;
     const session = plan?.plan.sessions[active?.plan_session ?? -1];
+    // An exercise swapped in goes by its own reps and sides, not the one
+    // it replaced (past workouts only: today's sets of it followed the swap).
+    const own = (name: string, replaced: PlannedExercise) => {
+      const found = byLowerName.get(nameKey(name));
+      const last = lastSetOf(name, history);
+      return {
+        reps: swappedReps(name, replaced.reps, found?.dosage, last),
+        unilateral: found?.unilateral ?? (last ? last.side != null : false),
+      };
+    };
     const withChanges = (exercises: PlannedExercise[]) =>
-      applyPlanChanges(exercises, active?.plan_changes ?? null).map((e) => ({
-        ...e,
-        unilateral:
-          e.unilateral ?? byLowerName.get(nameKey(e.name))?.unilateral ?? false,
-      }));
+      applyPlanChanges(exercises, active?.plan_changes ?? null, own).map(
+        (e) => ({
+          ...e,
+          unilateral:
+            e.unilateral ??
+            byLowerName.get(nameKey(e.name))?.unilateral ??
+            false,
+        }),
+      );
     if (plan && session)
       return {
         planTitle: plan.plan.title,
@@ -361,7 +377,7 @@ export default function Session() {
         },
       };
     return undefined;
-  }, [active, plans, byLowerName]);
+  }, [active, plans, byLowerName, history]);
 
   // A blank workout from a plan's week view offers the plan's exercises
   // with sets left this week that aren't in today's list yet.

@@ -196,12 +196,17 @@ export function workoutOrder(changes: PlanChanges | null, count: number) {
 }
 
 // The session's exercises with this workout's swaps and early ends, in
-// today's order. A swap keeps the sets, reps, rest and superset but not the
-// old exercise's weight, goal or notes; whether it's one side at a time
-// comes from the library.
+// today's order. A swap keeps the sets, rest and superset but not the old
+// exercise's weight, goal or notes; `own` gives the new one's own reps (a
+// hold or not) and whether it's one side at a time, which otherwise come
+// from the library.
 export function applyPlanChanges(
   exercises: PlannedExercise[],
   changes: PlanChanges | null,
+  own?: (
+    name: string,
+    planned: PlannedExercise,
+  ) => Pick<PlannedExercise, "reps" | "unilateral">,
 ): SessionExercise[] {
   const all: (PlannedExercise & { added?: boolean })[] = [
     ...exercises,
@@ -221,6 +226,7 @@ export function applyPlanChanges(
           swapped_from: e.name,
           added: e.added,
           index: i,
+          ...own?.(swap, e),
         }
       : { ...e, index: i };
     const edit = changes?.edits?.[i];
@@ -241,6 +247,37 @@ export function applyPlanChanges(
   return workoutOrder(changes, all.length)
     .filter((i) => !removed.has(i))
     .map((i) => changed[i]);
+}
+
+// What an exercise swapped in is done for: the plan's reps when it's the
+// same kind of set (timed or counted), otherwise its own, from the library's
+// dosage ("3 × 8 each side" gives "8"), the last time you did it, or a hold's
+// name. A hold swapped for a rep exercise isn't timed, and the other way.
+export function swappedReps(
+  name: string,
+  replaced: string,
+  dosage?: string | null,
+  last?: Pick<WorkoutSet, "reps" | "duration_seconds">,
+): string {
+  const fromDosage = dosage
+    ?.split(/×|\*|\s+x\s+|(?<=\d)\s*x\s*(?=\d)/i)
+    .at(-1)
+    ?.replace(/\b(each|per|a)\s+(side|leg|arm)\b/gi, "")
+    .trim();
+  const fromLast =
+    last?.reps != null
+      ? String(last.reps)
+      : last?.duration_seconds
+        ? `${last.duration_seconds} sec`
+        : undefined;
+  const fromName = /\b(hold|plank|isometric|wall sit|hang)\b/i.test(name)
+    ? "30 sec"
+    : "10";
+  const timed = (reps: string) => plannedSeconds(reps) != null;
+  const own = [fromDosage, fromLast, fromName].find(
+    (r): r is string => !!r && (timed(r) || plannedReps(r) != null),
+  )!;
+  return timed(own) === timed(replaced) ? replaced : own;
 }
 
 // Swaps the exercise at `index`; swapping back to the plan's undoes it. Either

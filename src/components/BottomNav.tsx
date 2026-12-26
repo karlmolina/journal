@@ -54,6 +54,10 @@ const SECTIONS = [
 
 // Whether the on-screen keyboard is probably up: a text field has focus on a
 // touch screen. The tab bar steps aside then so the field keeps the room.
+// Closing the keyboard (iOS's Done or the down arrow, Android's back) leaves
+// the field focused, so the visual viewport says when it's gone: back to
+// full height with a field still focused brings the bar back, and the
+// keyboard coming up again over that same field hides it.
 function useTyping() {
   const [typing, setTyping] = useState(false);
   useLayoutEffect(() => {
@@ -66,20 +70,62 @@ function useTyping() {
           el.type,
         )) ||
       (el instanceof HTMLElement && el.isContentEditable);
-    const update = () => setTyping(editable(document.activeElement));
+    const vv = window.visualViewport;
+    // The viewport's height with no keyboard, the tallest seen at this width
+    // (turning the phone starts over).
+    let full = vv?.height ?? 0;
+    let width = vv?.width ?? 0;
+    // Whether the keyboard has been seen up since the field got focus.
+    let shown = false;
+    const keyboardUp = () => !!vv && vv.height < full - KEYBOARD_PX;
+    const update = () => {
+      const focused = editable(document.activeElement);
+      if (!focused) shown = false;
+      setTyping(focused);
+    };
     update();
     // focusout fires before the next field gets focus, so wait a tick to
     // avoid flashing the bar between two fields.
     const later = () => setTimeout(update, 0);
-    document.addEventListener("focusin", update);
+    const onFocusIn = () => {
+      shown = keyboardUp();
+      update();
+    };
+    const onResize = () => {
+      if (!vv) return;
+      if (Math.abs(vv.width - width) > 1) {
+        width = vv.width;
+        full = vv.height;
+      }
+      // Pinch-zoom shrinks the viewport too; leave that alone.
+      if (vv.scale > 1.01) return;
+      if (!editable(document.activeElement)) {
+        full = Math.max(full, vv.height);
+        return;
+      }
+      if (keyboardUp()) {
+        shown = true;
+        setTyping(true);
+      } else if (shown) {
+        full = Math.max(full, vv.height);
+        shown = false;
+        setTyping(false);
+      }
+    };
+    document.addEventListener("focusin", onFocusIn);
     document.addEventListener("focusout", later);
+    vv?.addEventListener("resize", onResize);
     return () => {
-      document.removeEventListener("focusin", update);
+      document.removeEventListener("focusin", onFocusIn);
       document.removeEventListener("focusout", later);
+      vv?.removeEventListener("resize", onResize);
     };
   }, []);
   return typing;
 }
+
+// How much shorter the visual viewport gets for it to count as the keyboard.
+const KEYBOARD_PX = 120;
 
 // Swiping sideways along the bar goes one section over, the same way as
 // turning a page: finger to the left shows the next section, to the right

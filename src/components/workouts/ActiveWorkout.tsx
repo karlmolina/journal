@@ -56,6 +56,7 @@ import {
 import SetList from "./SetList";
 import Chip from "../Chip";
 import SetForm from "./SetForm";
+import { bothSides } from "../../functions/setTimerState";
 import SetTimer, {
   type ProgressionChoice,
   type SlotContent,
@@ -251,8 +252,8 @@ export default function ActiveWorkout({
 
   // In a superset the next exercise follows with no rest, and the rest comes
   // after the round (the longest any of its exercises asks for).
-  const afterSet = (set: SetInput) => {
-    const all = [...sets, set as WorkoutSet];
+  const afterSet = (set: SetInput, earlier: SetInput[] = []) => {
+    const all = [...sets, ...earlier, set] as WorkoutSet[];
     // The plan's last set: nothing left to rest for.
     if (
       exercises.length > 0 &&
@@ -282,11 +283,12 @@ export default function ActiveWorkout({
   // Without a plan, every exercise done joins the list, like a plan's, so
   // the superset button between two cards can link it to its neighbour. One
   // already on the list gets a set more once it's past its count.
-  const joinList = (set: SetInput) => {
-    if (planned && !planned.free) return;
+  const joinList = (saved: SetInput[]) => {
+    const set = saved.at(-1);
+    if (!set || (planned && !planned.free)) return;
     const name = set.exercise_name.trim();
     if (!name) return;
-    const count = done(name, [...sets, set as WorkoutSet]);
+    const count = done(name, [...sets, ...saved] as WorkoutSet[]);
     const i = indexOf(name);
     if (i === -1)
       onPlanChange(
@@ -315,17 +317,22 @@ export default function ActiveWorkout({
       );
     }
   };
-  const handleSave = (set: SetInput) => {
+  // How many sets the last save added: two for both sides on one clock.
+  const [savedCount, setSavedCount] = useState(1);
+  const handleSave = (saved: SetInput[]) => {
+    const set = saved.at(-1);
+    if (!set) return;
     pickedBefore.current = picked;
-    onAddSet(set);
-    joinList(set);
+    setSavedCount(saved.length);
+    for (const s of saved) onAddSet(s);
+    joinList(saved);
     // Once the picked exercise has all its sets, or it's in a superset, go
     // back to following the plan, which moves through the superset.
     if (supersetOf(set.exercise_name, supersets)) setPicked(null);
     else if (
       selected &&
       set.exercise_name.toLowerCase() === selected.name.toLowerCase() &&
-      setsDone(selected, [...sets, set as WorkoutSet]) >= selected.sets
+      setsDone(selected, [...sets, ...saved] as WorkoutSet[]) >= selected.sets
     )
       setPicked(null);
   };
@@ -346,7 +353,8 @@ export default function ActiveWorkout({
   const [fixingLast, setFixingLast] = useState(false);
   const resting = slot !== "none" && !!selected;
   // The set just stopped, fixable in place until the next one starts.
-  const fixing = fixingLast ? sets.at(-1) : undefined;
+  const fixingSets = fixingLast ? sets.slice(-savedCount) : [];
+  const fixing = fixingSets.at(-1);
   // Its exercise stays the current card until you go on, even when that
   // was its last set and the plan has moved on.
   const held =
@@ -364,8 +372,10 @@ export default function ActiveWorkout({
   const setLabel =
     shown &&
     `${supersetOf(shown.name, supersets) ? "Round" : "Set"} ${Math.min(
-      setsDone(shown, held !== -1 ? sets.filter((s) => s !== fixing) : sets) +
-        1,
+      setsDone(
+        shown,
+        held !== -1 ? sets.filter((s) => !fixingSets.includes(s)) : sets,
+      ) + 1,
       shown.planned_sets,
     )} of ${shown.planned_sets}`;
   const target =
@@ -501,7 +511,7 @@ export default function ActiveWorkout({
       onSave={handleSave}
       onUnfinish={() => {
         // Finish was a mistake: the set comes back out and keeps going.
-        if (fixing) onRemoveSets([fixing]);
+        if (fixingSets.length) onRemoveSets(fixingSets);
         setPicked(pickedBefore.current);
       }}
       onLoggedChange={setFixingLast}
@@ -524,30 +534,50 @@ export default function ActiveWorkout({
   // The set just stopped, fixable in place until the next one starts: its
   // time on the big clock, side, reps and weight, saving as they change.
   // Named when it sits in a card that isn't its exercise's own.
-  const fixingEditor = (s: WorkoutSet, named = false) => (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-col rounded-2xl bg-base-content/5 p-3">
-        {named && (
-          <p className="text-xs font-semibold tracking-wide text-base-content/55 dark:text-base-content/75 mb-1">
-            Just done · {s.exercise_name}
-            {s.side && ` · ${s.side[0].toUpperCase()}${s.side.slice(1)}`}
-          </p>
-        )}
-        <SetForm
-          key={s.id}
-          suggestions={suggestions}
-          hideExercise
-          bigTime
-          goalSeconds={prefillFor(s.exercise_name).duration_seconds}
-          hold={isHold(s.exercise_name)}
-          initial={s}
-          onChange={(changes) => onUpdateSet(s, changes)}
-        />
+  // Both sides saved from one clock are fixed together: one time for the
+  // two, split between them again as it changes.
+  const fixingEditor = (fixed: WorkoutSet[], named = false) => {
+    const s = fixed.at(-1)!;
+    const pair = fixed.length === 2;
+    const total = pair
+      ? fixed.reduce((sum, f) => sum + (f.duration_seconds ?? 0), 0) || null
+      : s.duration_seconds;
+    const goal = prefillFor(s.exercise_name).duration_seconds;
+    return (
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-col rounded-2xl bg-base-content/5 p-3">
+          {named && (
+            <p className="text-xs font-semibold tracking-wide text-base-content/55 dark:text-base-content/75 mb-1">
+              Just done · {s.exercise_name}
+              {pair
+                ? " · Right and left"
+                : s.side && ` · ${s.side[0].toUpperCase()}${s.side.slice(1)}`}
+            </p>
+          )}
+          <SetForm
+            key={s.id}
+            suggestions={suggestions}
+            hideExercise
+            bigTime
+            goalSeconds={pair && goal != null ? goal * 2 : goal}
+            hold={isHold(s.exercise_name)}
+            initial={pair ? { ...s, side: null, duration_seconds: total } : s}
+            onChange={(changes) => {
+              if (!pair) return onUpdateSet(s, changes);
+              const [right, left] = bothSides(changes, true);
+              onUpdateSet(fixed[0], {
+                ...right,
+                rest_seconds: fixed[0].rest_seconds,
+              });
+              onUpdateSet(fixed[1], { ...left, rest_seconds: 0 });
+            }}
+          />
+        </div>
+        {/* Right under it: on to the rest or the next set. */}
+        <div ref={setDoneSlot} className="empty:hidden" />
       </div>
-      {/* Right under it: on to the rest or the next set. */}
-      <div ref={setDoneSlot} className="empty:hidden" />
-    </div>
-  );
+    );
+  };
 
   const setList = (list: WorkoutSet[], newestFirst = false) => (
     <SetList
@@ -650,7 +680,7 @@ export default function ActiveWorkout({
         />
         {fixing &&
           logged.some((s) => s.id === fixing.id) &&
-          fixingEditor(fixing)}
+          fixingEditor(fixingSets)}
       </div>
     );
     const group = groupOf(i);
@@ -1345,7 +1375,7 @@ export default function ActiveWorkout({
                 ref={currentCard}
                 className={`${resting ? restCardClass : cardClass} scroll-mt-4`}
               >
-                {timer(undefined, fixing && fixingEditor(fixing, true))}
+                {timer(undefined, fixing && fixingEditor(fixingSets, true))}
               </section>
               {newExerciseButton}
             </>
@@ -1367,7 +1397,7 @@ export default function ActiveWorkout({
                     ref={currentCard}
                     className={`${resting ? restCardClass : cardClass} scroll-mt-4`}
                   >
-                    {timer(undefined, fixing && fixingEditor(fixing, true))}
+                    {timer(undefined, fixing && fixingEditor(fixingSets, true))}
                   </section>
                   {newExerciseButton}
                 </>
@@ -1378,7 +1408,7 @@ export default function ActiveWorkout({
       ) : (
         <>
           <section ref={currentCard} className={`${cardClass} scroll-mt-4`}>
-            {timer(undefined, fixing && fixingEditor(fixing, true))}
+            {timer(undefined, fixing && fixingEditor(fixingSets, true))}
           </section>
           {/* Not mid-set: the timer stays with the set it's timing. */}
           {adding ? addForm : !setBusy && addButton}
