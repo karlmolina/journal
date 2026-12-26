@@ -1,4 +1,5 @@
-import type { Side } from "../hooks/useWorkouts";
+import type { SetInput, Side } from "../hooks/useWorkouts";
+import { FIRST_SIDE, SECOND_SIDE } from "./planProgress";
 
 // What the timer is doing. Times are epoch milliseconds so the clocks stay
 // right across reloads and while the phone is locked.
@@ -100,3 +101,27 @@ export function writeSaved(key: string, workoutId: string, state: Phase) {
     // The timer still works; it just won't survive a reload.
   }
 }
+
+// One-side-at-a-time exercises run both sides on one clock, one side after
+// the other with no stop between, and save as a right set and a left set
+// with the time split between them. (A lone first side left from before
+// is finished on its own.)
+export function bothSides(set: SetInput, both: boolean): SetInput[] {
+  if (!both) return [set];
+  const time = set.duration_seconds;
+  const right = time != null ? Math.ceil(time / 2) : null;
+  return [
+    { ...set, side: FIRST_SIDE, duration_seconds: right || null },
+    {
+      ...set,
+      side: SECOND_SIDE,
+      duration_seconds: time != null ? time - right! || null : null,
+    },
+  ];
+}
+
+// A hold's time is per side, so both on one clock take twice as long.
+export const bothSidesGoal = (
+  seconds: number | null | undefined,
+  both: boolean,
+) => (seconds != null && both ? seconds * 2 : seconds);

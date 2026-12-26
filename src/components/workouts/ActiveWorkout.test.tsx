@@ -246,14 +246,27 @@ describe("active workout", () => {
     expect(screen.getByText(/Superset · Round 3 of 3/)).toBeInTheDocument();
   });
 
-  it("does the right side, then the left, before resting", async () => {
+  it("times both sides on one clock and saves a set for each", async () => {
     const user = userEvent.setup();
     const w = renderWorkout([exercise("Lunge", { sets: 2, unilateral: true })]);
     render(<w.Harness />);
 
-    await doSet(user, "Start right side");
-    expect(w.sets()[0].side).toBe("right");
-    expect(button("Start left side")).toBeInTheDocument();
+    noButton("Start right side");
+    await doSet(user);
+    expect(w.sets().map((s) => s.side)).toEqual(["right", "left"]);
+    noButton("Start left side");
+    // Straight on to the rest: no button to go to the other side.
+    expect(button("Rest")).toBeInTheDocument();
+  });
+
+  it("takes both sides back out when Finish was a mistake", async () => {
+    const user = userEvent.setup();
+    const w = renderWorkout([exercise("Lunge", { sets: 2, unilateral: true })]);
+    render(<w.Harness />);
+
+    await doSet(user);
+    await user.click(button("Back to the set"));
+    expect(w.sets()).toHaveLength(0);
   });
 
   it("has no reps to edit on a hold", async () => {

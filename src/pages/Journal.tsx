@@ -634,9 +634,14 @@ export default function Journal() {
                 onChange={(e) => updateText(e.target.value)}
                 onFocus={resizeTextarea}
               />
+              {/* Tapping it leaves the keyboard up: otherwise the tap takes
+                  focus from the box, the keyboard drops and the bar comes
+                  back, the button moves out from under the finger, and the
+                  first tap only closed the keyboard. */}
               <button
                 type="submit"
                 className="btn btn-primary btn-circle transition active:scale-95"
+                onMouseDown={(e) => e.preventDefault()}
                 disabled={!text.trim()}
                 aria-label="Add entry"
               >
