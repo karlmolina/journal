@@ -498,7 +498,7 @@ export default function StepActions({
                       <Row
                         icon="edit"
                         label="Edit exercise"
-                        hint="Name, reps, weight, rest"
+                        hint="Name, reps or hold, weight, rest"
                         onClick={() => setEditing(true)}
                         more
                       />

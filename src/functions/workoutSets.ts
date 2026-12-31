@@ -96,9 +96,13 @@ export function summarizeSets(sets: WorkoutSet[]) {
   return `${count} ${count === 1 ? "set" : "sets"}`;
 }
 
-// Total weight moved: reps × weight over every set that has both.
+// Total weight moved: reps × weight over every set that has both. Assisted
+// sets (weight below 0) add nothing.
 export function totalVolume(sets: WorkoutSet[]) {
-  return sets.reduce((sum, s) => sum + (s.reps ?? 0) * (s.weight ?? 0), 0);
+  return sets.reduce(
+    (sum, s) => sum + (s.reps ?? 0) * Math.max(0, s.weight ?? 0),
+    0,
+  );
 }
 
 // How a workout's time split between doing sets and everything else: the set

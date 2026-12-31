@@ -147,6 +147,8 @@ interface ActiveWorkoutProps {
   onSplitSet: (set: WorkoutSet) => void;
   // Exercises to add at the end, shown under the workout.
   recommended?: ReactNode;
+  // The plan's exercises for the week, with what's left of each.
+  week?: ReactNode;
 }
 
 // Between two planned exercises: whether they're a superset, and a tap to
@@ -180,6 +182,7 @@ export default function ActiveWorkout({
   onRemoveSets,
   onSplitSet,
   recommended,
+  week,
 }: ActiveWorkoutProps) {
   const paused = workout.paused_at !== null;
   // One clock drives the workout time and the set and rest timers.
@@ -444,6 +447,7 @@ export default function ActiveWorkout({
   // Kept through a refresh until added, cancelled or finished.
   const draft = `workout:${workout.id}`;
   const [adding, setAdding] = useDraft(draft, "adding", false);
+  const addFormRef = useRef<HTMLDivElement>(null);
   const [addToPlan, setAddToPlan] = useDraft(draft, "addToPlan", false);
   // The exercise (its index) the form adds after, opened from its Options;
   // null adds at the end.
@@ -1087,48 +1091,50 @@ export default function ActiveWorkout({
     return ok;
   };
   const addForm = (
-    <AddPlanExercise
-      submitLabel={addToPlan && planDay ? `Add to ${planDay}` : "Add"}
-      draft={`${draft}:add`}
-      above={
-        !planDay && fromPlan?.length ? (
-          <div className="flex flex-col gap-1.5">
-            <p className="text-sm font-bold text-base-content/70 dark:text-base-content/80">
-              From your plan, still to do this week
-            </p>
-            <div className="flex flex-wrap gap-1.5" role="group">
-              {fromPlan.map((e) => (
-                <button
-                  key={e.name}
-                  type="button"
-                  className="rounded-full bg-base-content/8 px-3 py-1.5 text-sm font-bold cursor-pointer active:scale-95 transition"
-                  onClick={() => addOne(e)}
-                >
-                  + {e.name}
-                </button>
-              ))}
+    <div ref={addFormRef} className="scroll-mt-4">
+      <AddPlanExercise
+        submitLabel={addToPlan && planDay ? `Add to ${planDay}` : "Add"}
+        draft={`${draft}:add`}
+        above={
+          !planDay && fromPlan?.length ? (
+            <div className="flex flex-col gap-1.5">
+              <p className="text-sm font-bold text-base-content/70 dark:text-base-content/80">
+                From your plan, still to do this week
+              </p>
+              <div className="flex flex-wrap gap-1.5" role="group">
+                {fromPlan.map((e) => (
+                  <button
+                    key={e.name}
+                    type="button"
+                    className="rounded-full bg-base-content/8 px-3 py-1.5 text-sm font-bold cursor-pointer active:scale-95 transition"
+                    onClick={() => addOne(e)}
+                  >
+                    + {e.name}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-        ) : (
-          planDay && (
-            <div className="flex flex-wrap gap-1.5" role="group">
-              <Chip selected={!addToPlan} onClick={() => setAddToPlan(false)}>
-                Just today
-              </Chip>
-              <Chip selected={addToPlan} onClick={() => setAddToPlan(true)}>
-                Every {planDay}
-              </Chip>
-            </div>
+          ) : (
+            planDay && (
+              <div className="flex flex-wrap gap-1.5" role="group">
+                <Chip selected={!addToPlan} onClick={() => setAddToPlan(false)}>
+                  Just today
+                </Chip>
+                <Chip selected={addToPlan} onClick={() => setAddToPlan(true)}>
+                  Every {planDay}
+                </Chip>
+              </div>
+            )
           )
-        )
-      }
-      suggestions={suggestions}
-      onAdd={addOne}
-      onCancel={() => {
-        setAdding(false);
-        setAddAfter(null);
-      }}
-    />
+        }
+        suggestions={suggestions}
+        onAdd={addOne}
+        onCancel={() => {
+          setAdding(false);
+          setAddAfter(null);
+        }}
+      />
+    </div>
   );
   // Not mid-set, like Reorder: the timer stays with the set it's timing.
   const holdable = !ordering && !setBusy && exercises.length > 1;
@@ -1420,6 +1426,7 @@ export default function ActiveWorkout({
       )}
 
       {/* Not while moving things around or mid-set. */}
+      {!ordering && week}
       {!ordering && !setBusy && recommended}
 
       <div className="flex justify-center pb-6">
@@ -1462,6 +1469,22 @@ export default function ActiveWorkout({
         paused={paused}
         onCurrent={() => scrollToTop(toCurrent)}
         onClock={() => setFinishing(true)}
+        onAdd={
+          ordering
+            ? undefined
+            : () => {
+                setAdding(true);
+                setAddToPlan(false);
+                setAddAfter(null);
+                // Once it's there, up to the form.
+                requestAnimationFrame(() =>
+                  addFormRef.current?.scrollIntoView({
+                    block: "start",
+                    behavior: "smooth",
+                  }),
+                );
+              }
+        }
       />
       {/* Room to scroll the current exercise to the top near the end. Sized
           to the small viewport so it holds still while the browser bar

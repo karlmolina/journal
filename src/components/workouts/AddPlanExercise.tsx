@@ -6,6 +6,10 @@ import { WEIGHT_UNIT } from "../../functions/workoutSets";
 import useDragAdjust from "../../hooks/useDragAdjust";
 import useDraft, { clearDraft } from "../../hooks/useDraft";
 import { boldFieldClass } from "../styles";
+import { plannedSeconds } from "../../functions/planProgress";
+
+// A hold is timed ("30 sec"); otherwise each set counts reps.
+const isHoldReps = (reps: string) => plannedSeconds(reps) != null;
 
 // Reads like "3 sets": the number sits right up against its unit, and dragging
 // on the box turns a scroll wheel of values.
@@ -77,12 +81,12 @@ export default function AddPlanExercise({
     value: weight,
     onChange: setWeight,
     label: `Weight (${weightLabel})`,
-    min: 0,
+    // Below 0 is assisted, like a machine taking weight off dips.
   });
 
   const parsedSets = /^\s*[1-9]\d*\s*$/.test(sets) ? Number(sets) : null;
   const parsedRest = /^\s*\d+\s*$/.test(rest) ? Number(rest) : null;
-  const parsedWeight = /^\s*\d+(\.\d+)?\s*$/.test(weight)
+  const parsedWeight = /^\s*-?\d+(\.\d+)?\s*$/.test(weight)
     ? Number(weight)
     : null;
   const invalid =
@@ -90,6 +94,18 @@ export default function AddPlanExercise({
     parsedRest === null ||
     (weight.trim() !== "" && parsedWeight === null);
   const canAdd = name.trim() !== "" && reps.trim() !== "" && !invalid;
+  const hold = isHoldReps(reps);
+  // Switching keeps the number when it makes sense: 10 reps becomes a
+  // 30 sec hold, a 45 sec hold becomes 10 reps.
+  const setHold = (on: boolean) => {
+    if (on === hold) return;
+    const n = Number(reps.match(/\d+/)?.[0]);
+    setReps(
+      on
+        ? `${n >= 15 ? n : 30} sec`
+        : String(n > 0 && n <= 30 && !hold ? n : 10),
+    );
+  };
 
   return (
     <form
@@ -147,6 +163,32 @@ export default function AddPlanExercise({
           onChange={(e) => setReps(e.target.value)}
           aria-label="Reps or time per set"
         />
+      </div>
+      <div
+        className="flex items-center gap-1 self-start rounded-full bg-base-content/8 p-1"
+        role="group"
+        aria-label="Reps or hold"
+      >
+        {(
+          [
+            [false, "Reps"],
+            [true, "Hold"],
+          ] as const
+        ).map(([on, label]) => (
+          <button
+            key={label}
+            type="button"
+            className={`rounded-full px-3 py-1 text-sm font-bold cursor-pointer transition ${
+              hold === on
+                ? "bg-base-100 dark:bg-base-300 shadow-sm"
+                : "text-base-content/55 dark:text-base-content/75"
+            }`}
+            aria-pressed={hold === on}
+            onClick={() => setHold(on)}
+          >
+            {label}
+          </button>
+        ))}
       </div>
       <div className="flex items-center gap-2">
         <label className={unitFieldClass} {...dragRest.bind}>

@@ -58,7 +58,7 @@ export function RepsWeightFields({
     value: weight,
     onChange: onWeight,
     label: `Weight (${weightLabel})`,
-    min: 0,
+    // Below 0 is assisted, like a machine taking weight off dips.
   });
   const inputClass = big ? bigInputClass : unitInputClass;
   const unit = big ? bigUnitClass : unitClass;
@@ -253,7 +253,7 @@ export default function SetForm({
 
   const parsedReps =
     !hold && /^\s*[1-9]\d*\s*$/.test(reps) ? Number(reps) : null;
-  const parsedWeight = /^\s*\d+(\.\d+)?\s*$/.test(weight)
+  const parsedWeight = /^\s*-?\d+(\.\d+)?\s*$/.test(weight)
     ? Number(weight)
     : null;
   const parsedTime = parseClock(time);

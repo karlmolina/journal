@@ -1,8 +1,9 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 
 // Along the bottom: the way back to the current exercise in the middle, and
-// the workout clock in the corner, which opens pause and finish. The clock
-// steps aside while a button sits under it. It keeps its own state, so
+// the workout clock in the corner, which opens pause and finish, with a +
+// over it to add an exercise. Those step aside while a button sits under
+// them. It keeps its own state, so
 // scrolling only re-renders the bar, never the page under it.
 export default function FloatingBar({
   currentCard,
@@ -10,12 +11,15 @@ export default function FloatingBar({
   paused,
   onCurrent,
   onClock,
+  onAdd,
 }: {
   currentCard: RefObject<HTMLElement | null>;
   elapsed: string;
   paused: boolean;
   onCurrent: () => void;
   onClock: () => void;
+  // Opens the form for one more exercise; no button without it.
+  onAdd?: () => void;
 }) {
   // Which way the current exercise is, while it isn't at the top.
   const [awayFrom, setAwayFrom] = useState<"above" | "below" | null>(null);
@@ -25,20 +29,22 @@ export default function FloatingBar({
   check.current = () => {
     // Main buttons near the bottom edge, where the floating buttons sit.
     const zone = innerHeight - 96;
-    const nearBottom = (b: Element) => {
+    const nearBottom = (b: Element, above = 0) => {
       const r = b.getBoundingClientRect();
-      return r.bottom > zone && r.top < innerHeight;
+      return r.bottom > zone - above && r.top < innerHeight;
     };
     const underBar = [...document.querySelectorAll(".btn-primary")].some(
       (b) => !bar.current?.contains(b) && nearBottom(b),
     );
     const el = currentCard.current;
-    // The current exercise's main button under the corner clock.
+    // The current exercise's main button under the corner clock (or the +
+    // over it).
     setClockCovers(
       !!el &&
         [...el.querySelectorAll(".btn-primary")].some(
           (b) =>
-            nearBottom(b) && b.getBoundingClientRect().right > innerWidth - 140,
+            nearBottom(b, onAdd ? 48 : 0) &&
+            b.getBoundingClientRect().right > innerWidth - 140,
         ),
     );
     // Never over a Start button, wherever it is.
@@ -92,19 +98,37 @@ export default function FloatingBar({
       ) : (
         <span />
       )}
-      <button
-        type="button"
-        className={`justify-self-end h-10 rounded-full px-4 text-base font-bold tabular-nums shadow-lg ring-1 ring-base-content/10 bg-base-100 dark:bg-base-300 cursor-pointer transition-opacity active:scale-95 ${
-          clockCovers ? "opacity-0" : "pointer-events-auto"
-        } ${paused ? "text-base-content/50 dark:text-base-content/70" : ""}`}
-        onClick={onClock}
-        aria-label={`Workout time ${elapsed}${paused ? ", paused" : ""}. Open to pause or finish.`}
-        aria-hidden={clockCovers || undefined}
-        tabIndex={clockCovers ? -1 : undefined}
-      >
-        {paused && "Paused · "}
-        {elapsed}
-      </button>
+      {/* The + to add an exercise sits over the clock; both step aside
+          together. */}
+      <div className="justify-self-end flex flex-col items-end gap-2">
+        {onAdd && (
+          <button
+            type="button"
+            className={`grid size-10 place-items-center rounded-full text-2xl font-bold leading-none shadow-lg ring-1 ring-base-content/10 bg-base-100 dark:bg-base-300 cursor-pointer transition-opacity active:scale-95 ${
+              clockCovers ? "opacity-0" : "pointer-events-auto"
+            }`}
+            onClick={onAdd}
+            aria-label="Add an exercise"
+            aria-hidden={clockCovers || undefined}
+            tabIndex={clockCovers ? -1 : undefined}
+          >
+            +
+          </button>
+        )}
+        <button
+          type="button"
+          className={`h-10 rounded-full px-4 text-base font-bold tabular-nums shadow-lg ring-1 ring-base-content/10 bg-base-100 dark:bg-base-300 cursor-pointer transition-opacity active:scale-95 ${
+            clockCovers ? "opacity-0" : "pointer-events-auto"
+          } ${paused ? "text-base-content/50 dark:text-base-content/70" : ""}`}
+          onClick={onClock}
+          aria-label={`Workout time ${elapsed}${paused ? ", paused" : ""}. Open to pause or finish.`}
+          aria-hidden={clockCovers || undefined}
+          tabIndex={clockCovers ? -1 : undefined}
+        >
+          {paused && "Paused · "}
+          {elapsed}
+        </button>
+      </div>
     </div>
   );
 }

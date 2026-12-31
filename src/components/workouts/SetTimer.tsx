@@ -344,7 +344,7 @@ export default function SetTimer({
     const set: SetInput = {
       exercise_name: state.exercise,
       reps: /^\s*[1-9]\d*\s*$/.test(reps) ? Number(reps) : null,
-      weight: /^\s*\d+(\.\d+)?\s*$/.test(weight) ? Number(weight) : null,
+      weight: /^\s*-?\d+(\.\d+)?\s*$/.test(weight) ? Number(weight) : null,
       duration_seconds: since(state.startedAt, state.pausedAt ?? at) || null,
       side: state.side ?? null,
     };
