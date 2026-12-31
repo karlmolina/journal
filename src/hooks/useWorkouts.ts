@@ -350,11 +350,12 @@ export default function useWorkouts(userId?: string) {
     [updateActive],
   );
 
+  // `at` ends it earlier than now, like when you left the app.
   const finish = useCallback(
-    (notes: string) => {
+    (notes: string, at?: number) => {
       const w = state.current.active;
       if (!w) return;
-      const now = Date.now();
+      const now = at ?? Date.now();
       // A pause still running at the end doesn't count toward the time.
       updateActive(
         {

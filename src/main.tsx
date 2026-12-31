@@ -14,6 +14,7 @@ import UndoToast from "./components/UndoToast";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { reportError, reportUncaughtErrors } from "./functions/reportError";
 import { withChunkRetry } from "./functions/chunkReload";
+import { watchLastSeen } from "./functions/lastSeen";
 import "./index.css";
 import { AuthProvider } from "./context/AuthProvider";
 import Root from "./components/ThemeRoot";
@@ -75,6 +76,7 @@ if ("requestIdleCallback" in window)
 else setTimeout(prefetchPages, 2000);
 
 reportUncaughtErrors();
+watchLastSeen();
 
 // Render crashes are reported with the component stack, which says where in
 // the app they happened.

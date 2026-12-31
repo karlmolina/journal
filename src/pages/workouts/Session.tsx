@@ -4,6 +4,8 @@ import ActiveWorkout, {
   type PlannedWorkout,
 } from "../../components/workouts/ActiveWorkout";
 import { forToday, planWeek, weekDone } from "../../functions/planWeek";
+import useAutoStop from "../../hooks/useAutoStop";
+import WeekInWorkout from "../../components/workouts/WeekInWorkout";
 import WorkoutHistoryCard from "../../components/workouts/WorkoutHistoryCard";
 import Chip from "../../components/Chip";
 import SupersetGroup from "../../components/workouts/SupersetGroup";
@@ -392,6 +394,31 @@ export default function Session() {
       .map(forToday);
   }, [active, plans, history]);
 
+  // Left running while the app was closed a while: it ends when you left,
+  // and the set going (if any) stops without saving. Continue workout picks
+  // it back up.
+  useAutoStop(active, (at) => {
+    finish(active?.notes ?? "", at);
+    try {
+      localStorage.removeItem(`set_timer_${userId}`);
+    } catch {
+      // The set's clock just shows where it was.
+    }
+  });
+
+  // The plan's week in the running workout: the plan it follows (or picked
+  // from in the week view), else the one Up next shows.
+  const weekPlan = active
+    ? (plans.find(
+        (p) =>
+          p.id === active.plan_changes?.week_plan || p.id === active.plan_id,
+      ) ?? latestPlan)
+    : undefined;
+  const week = useMemo(
+    () => (weekPlan && active ? planWeek(weekPlan, [active, ...history]) : []),
+    [weekPlan, active, history],
+  );
+
   // An exercise added during the workout: to this workout only, or to its
   // plan day too, so later workouts of that day have it. Today it goes
   // right after the exercise at index `after`, or else at the end.
@@ -745,6 +772,19 @@ export default function Session() {
             onSplitSet={splitSet}
             recommended={
               <Recommended recommend={recommend} onAdd={addRecommended} />
+            }
+            week={
+              weekPlan && (
+                <WeekInWorkout
+                  title={weekPlan.plan.title}
+                  week={week}
+                  today={[
+                    ...(planned?.session.exercises.map((e) => e.name) ?? []),
+                    ...active.workout_sets.map((s) => s.exercise_name),
+                  ]}
+                  onAdd={(w) => handleAddExercise(forToday(w), false)}
+                />
+              )
             }
           />
         </div>
